@@ -358,11 +358,7 @@ type Build = {
   name: string;
   /** What kind of product it is, in a few words, under the name. */
   category: string;
-  /** What it does and who it is for, in a sentence or two. */
-  summary: string;
   href: string;
-  /** The address as it is shown, without the scheme or the www. */
-  domain: string;
   /** A screenshot of the product, or nothing for one drawn in its place. */
   shot: StaticImageData | null;
   icon: React.ComponentType<React.ComponentProps<"svg">>;
@@ -379,16 +375,13 @@ type Build = {
 
 /*
  * The screenshots and the lines about each product are the ones the studio's
- * case studies use, so the two sites describe the same products the same way.
+ * case studies use, so the two sites show the same products the same way.
  */
 const builds: Build[] = [
   {
     name: "Viewlio",
     category: "AI analytics for YouTube creators",
-    summary:
-      "Reads a video's audience retention curve against the video itself, frame by frame, and explains why viewers left and what to change in the next upload.",
     href: "https://www.viewlio.cc",
-    domain: "viewlio.cc",
     shot: viewlioShot,
     icon: ViewlioIcon,
     // 70% of the tile, which is the clear space the mark is drawn with in the
@@ -400,10 +393,7 @@ const builds: Build[] = [
   {
     name: "The Marketing Arena",
     category: "Marketing, as a game",
-    summary:
-      "Turns your marketing routine into a game: commit to the work you mean to do, answer for it as it comes due, and build the record of a champion.",
     href: "https://www.themarketingarena.cc",
-    domain: "themarketingarena.cc",
     shot: null,
     icon: MarketingArenaIcon,
     // Set by height, the skull being the taller way round, and at 33px rather
@@ -419,10 +409,7 @@ const builds: Build[] = [
   {
     name: "Pretty Metrics",
     category: "Shareable revenue charts",
-    summary:
-      "Reads a founder's revenue from Stripe and six other payment providers and turns it into polished share cards and looping videos for X, LinkedIn and investor updates.",
     href: "https://www.prettymetrics.cc",
-    domain: "prettymetrics.cc",
     shot: prettyMetricsShot,
     icon: PrettyMetricsIcon,
     // The whole tile: the mark is drawn with the app icon's clear space
@@ -434,10 +421,7 @@ const builds: Build[] = [
   {
     name: "UntilThen",
     category: "Event time capsules",
-    summary:
-      "Time capsules for events: guests leave letters, voice and video messages, all opened on a date you set. Or schedule your own message to anyone.",
     href: "https://www.until-then.cc",
-    domain: "until-then.cc",
     shot: untilThenShot,
     icon: UntilThenIcon,
     // The whole slot, with no tile behind it: the bubble is the tile.
@@ -447,10 +431,7 @@ const builds: Build[] = [
   {
     name: "ReelEstate",
     category: "AI video for estate agents",
-    summary:
-      "Turns the listing photos estate agents already have into branded property videos, reels and carousels for every social platform. No filming, no editing.",
     href: "https://reelestate.cc",
-    domain: "reelestate.cc",
     shot: reelEstateShot,
     icon: ReelEstateIcon,
     // The whole tile: the mark is drawn with the app icon's clear space
@@ -462,10 +443,7 @@ const builds: Build[] = [
   {
     name: "Get Out Of Bed",
     category: "Alarm clock for Android",
-    summary:
-      "An alarm clock with no snooze button. It keeps ringing until you finish a mission: a sum, a shake, a typed phrase or a photo of another room.",
     href: "https://getoutofbed.app",
-    domain: "getoutofbed.app",
     shot: getOutOfBedShot,
     icon: GetOutOfBedIcon,
     // The whole tile: the mark brings its own tangerine and the launcher's
@@ -560,18 +538,6 @@ function BuildCard({ build, lead }: { build: Build; lead: boolean }) {
             className="size-5 shrink-0 self-start text-faint-foreground transition duration-200 group-hover:text-foreground"
           />
         </div>
-
-        <p
-          className={`mt-4 leading-relaxed text-subtle-foreground ${lead ? "text-[15px] xl:text-lg" : "text-[15px]"}`}
-        >
-          {build.summary}
-        </p>
-
-        <p
-          className={`pt-5 text-sm font-medium text-faint-foreground transition-colors group-hover:text-foreground ${lead ? "xl:mt-0" : "mt-auto"}`}
-        >
-          {build.domain}
-        </p>
       </div>
     </a>
   );
