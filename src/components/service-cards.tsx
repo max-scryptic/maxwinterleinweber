@@ -44,7 +44,7 @@ const SITE = "https://www.scryptic.co.uk";
 const facts = [
   { label: "Development sprint", value: "2 or 3 weeks" },
   { label: "Platforms", value: "Web, iOS and Android" },
-  { label: "Fixed price", value: "From £7,500" },
+  { label: "Fixed price", value: "From £7,500 + VAT" },
 ];
 
 export function ServiceCards() {
@@ -64,7 +64,7 @@ export function ServiceCards() {
           <div>
             <h3 className="text-xl font-semibold text-foreground">Scryptic</h3>
             <p className="text-sm text-muted-foreground">
-              Software development studio in Brighton
+              MVP and app development studio in Brighton
             </p>
           </div>
         </div>
@@ -73,9 +73,8 @@ export function ServiceCards() {
           From idea to MVP, without hiring a dev team.
         </p>
         <p className="mt-4 max-w-2xl text-base leading-relaxed text-subtle-foreground sm:text-lg">
-          I run Scryptic, a small studio building web and mobile apps for UK
-          founders. Already have an app? I migrate existing products onto a
-          new stack too.
+          Scryptic is an MVP and app development studio in Brighton, building
+          web apps and SaaS products for UK founders.
         </p>
       </div>
 
