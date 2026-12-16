@@ -7,13 +7,15 @@
  *
  * Two sources, best first:
  *
- * - With GITHUB_TOKEN set (any personal access token of Max's, no scopes
- *   needed), GitHub's GraphQL API. This is the documented way in, and it counts
- *   private contributions too when "Include private contributions" is switched
- *   on in the profile settings.
- * - Without one, the public calendar GitHub draws on the profile page, read out
- *   of its HTML. No setup, but it leans on markup GitHub is free to change, in
- *   which case this gives up and the page shows a link to the profile instead.
+ * - The public calendar GitHub draws on the profile page, read out of its
+ *   HTML. It is exactly what a visitor to the profile sees, private
+ *   contributions included when "Private contributions" is switched on in the
+ *   profile's contribution settings, so the two always agree.
+ * - If that fails (it leans on markup GitHub is free to change) and
+ *   GITHUB_TOKEN is set, GitHub's GraphQL API. Note the API only counts
+ *   contributions to repositories the token can read, so with a token without
+ *   the `repo` scope it misses private work and comes out far lower than the
+ *   profile. With neither, the page shows a link to the profile instead.
  */
 
 export const GITHUB_USER = "max-scryptic";
@@ -38,19 +40,36 @@ export type Contributions = {
 };
 
 export async function getContributions(): Promise<Contributions | null> {
-  try {
-    const token = process.env.GITHUB_TOKEN;
-    const days = token ? await fromApi(token) : await fromProfile();
-    if (days.length === 0) return null;
+  const token = process.env.GITHUB_TOKEN;
+  const days = await firstThatWorks([
+    fromProfile,
+    ...(token ? [() => fromApi(token)] : []),
+  ]);
+  if (!days) return null;
 
-    days.sort((a, b) => a.date.localeCompare(b.date));
-    const total = days.reduce((sum, day) => sum + day.count, 0);
-    return { total, days };
-  } catch (error) {
-    // A grid that fails to load should cost the page a grid, not the page.
-    console.error("Could not load GitHub contributions:", error);
-    return null;
+  days.sort((a, b) => a.date.localeCompare(b.date));
+  const total = days.reduce((sum, day) => sum + day.count, 0);
+  return { total, days };
+}
+
+/*
+ * The days from the first source that answers with any. A grid that fails to
+ * load should cost the page a grid, not the page, so failures are logged and
+ * passed over.
+ */
+async function firstThatWorks(
+  sources: (() => Promise<Day[]>)[],
+): Promise<Day[] | null> {
+  for (const source of sources) {
+    try {
+      const days = await source();
+      if (days.length > 0) return days;
+      console.error(`GitHub contributions: ${source.name || "source"} found no days`);
+    } catch (error) {
+      console.error("Could not load GitHub contributions:", error);
+    }
   }
+  return null;
 }
 
 const QUERY = `
