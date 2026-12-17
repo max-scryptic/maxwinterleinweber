@@ -1,21 +1,20 @@
 import * as THREE from "three";
 
-// Match the assemblies exported by scripts/grand-piano.py. Build upwards
-// from the wheels, then run across the strings and keys from bass to treble.
+// Each row is one rigid assembly from scripts/grand-piano.py, its interval
+// on the savings bar and its starting offset from the final fit (metres).
 const stages = [
-  ["frame", 0, 0.22, "y"],
-  ["strings", 0.22, 0.36, "x"],
-  ["action", 0.36, 0.43, "x"],
-  ["keyboard", 0.43, 0.58, "x"],
-  ["case", 0.58, 0.73, "y"],
-  ["finish", 0.73, 0.83, "y"],
-  ["lid", 0.83, 1, "x"],
-  ["prop", 0.9, 1, "y"],
+  ["frame", 0, 0.16, 0, 0.85, 0],
+  ["strings", 0.13, 0.3, 0, 0.95, 0],
+  ["action", 0.27, 0.41, 0, 0.55, 0.32],
+  ["keyboard", 0.39, 0.53, 0, 0.07, 0.72],
+  ["case", 0.51, 0.68, 0, 0.84, 0],
+  ["finish", 0.65, 0.79, 0, 0, 0.36],
+  ["prop", 0.76, 0.88, 0.57, 0.32, 0],
+  ["lid", 0.85, 1, -0.24, 0.38, 0],
 ] as const;
 
 export function assembly(model: THREE.Group, scene: THREE.Scene) {
-  // A pale guide keeps the target visible even at £0. Draw it behind the
-  // solid parts so it never obscures the open interior during assembly.
+  // Keep a faint outline of the destination while parts move into place.
   const guide = model.clone();
   const wash = new THREE.MeshBasicMaterial({
     color: 0x42516b,
@@ -30,34 +29,37 @@ export function assembly(model: THREE.Group, scene: THREE.Scene) {
   });
   scene.add(guide);
 
-  const parts = stages.map(([name, start, end, axis]) => {
+  const parts = stages.map(([name, start, end, x, y, z]) => {
     const part = model.getObjectByName(name)!;
-    const bounds = new THREE.Box3().setFromObject(part, true);
-    const plane = new THREE.Plane();
-    plane.normal.set(0, 0, 0);
-    plane.normal[axis] = -1;
-
-    // The GLB shares finishes across assemblies. Each needs its own cut.
+    const seated = part.position.clone();
+    const offset = new THREE.Vector3(x, y, z);
+    // Isolate the short entrance fade from other parts sharing this finish.
+    const materials: THREE.Material[] = [];
     part.traverse((mesh) => {
       if (!(mesh instanceof THREE.Mesh)) return;
       mesh.material = mesh.material.clone();
-      mesh.material.clippingPlanes = [plane];
-      mesh.material.clipShadows = true;
+      materials.push(mesh.material);
     });
 
     return (progress: number) => {
       part.visible = progress > start;
-      const t = THREE.MathUtils.clamp((progress - start) / (end - start), 0, 1);
-      plane.constant = THREE.MathUtils.lerp(
-        bounds.min[axis],
-        bounds.max[axis] + 0.001,
-        t,
-      );
+      if (!part.visible) return;
+      // Always work from the exported pose so reversing the scrub is exact.
+      const t = THREE.MathUtils.smoothstep(progress, start, end);
+      part.position.copy(seated).addScaledVector(offset, 1 - t);
+      const opacity = THREE.MathUtils.smoothstep(t, 0, 0.18);
+      for (const material of materials) {
+        material.transparent = opacity < 1;
+        material.opacity = opacity;
+      }
     };
   });
 
   return (progress: number) => {
-    guide.visible = progress < 1;
-    for (const update of parts) update(progress);
+    guide.visible = progress >= 0 && progress < 1;
+    model.visible = progress > 0;
+    if (model.visible) {
+      for (const update of parts) update(progress);
+    }
   };
 }

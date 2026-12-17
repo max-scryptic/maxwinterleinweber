@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { assembly } from "./assembly";
-import { pianoFire } from "./fire";
+import { floorFire } from "./fire";
 import { shadow, signature, studio } from "./studio";
 
 export async function createScene(canvas: HTMLCanvasElement) {
@@ -13,7 +13,6 @@ export async function createScene(canvas: HTMLCanvasElement) {
     antialias: true,
     alpha: true,
   });
-  renderer.localClippingEnabled = true;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
@@ -67,11 +66,11 @@ export async function createScene(canvas: HTMLCanvasElement) {
   });
 
   const assemble = assembly(model, scene);
-  const fire = pianoFire();
+  const fire = floorFire();
   scene.add(fire.flames);
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let progress = 1;
-  let assembled = -1;
+  let assembled: number | undefined;
   let cameraDirty = true;
 
   // Fit the projected outline to the same square as the photo at every angle.
@@ -107,15 +106,14 @@ export async function createScene(canvas: HTMLCanvasElement) {
       fitCamera();
       cameraDirty = false;
     }
-    // Debt previews show the whole instrument burning. Only recalculate
-    // shadows when the geometry changes, never for the flicker alone.
-    const build = progress < 0 ? 1 : progress;
+    // All debt values share one empty stage. Only the fire changes.
+    const build = progress < 0 ? -1 : progress;
     if (build !== assembled) {
       assemble(build);
       assembled = build;
-      floor.material.opacity = THREE.MathUtils.smoothstep(build, 0, 0.12);
-      stool.material.opacity = THREE.MathUtils.smoothstep(build, 0.73, 0.8);
-      logo.visible = sideLogo.visible = build >= 0.73;
+      floor.material.opacity = THREE.MathUtils.smoothstep(build, 0.05, 0.16);
+      stool.material.opacity = THREE.MathUtils.smoothstep(build, 0.69, 0.79);
+      logo.visible = sideLogo.visible = build >= 0.68;
       sun.shadow.needsUpdate = true;
     }
     const heat = Math.max(0, -progress);
