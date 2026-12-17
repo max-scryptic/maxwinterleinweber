@@ -96,8 +96,6 @@ export function createCity(
   const matrix = new THREE.Matrix4();
   const roof = new THREE.Vector3();
   const ray = new THREE.Raycaster();
-  let first = 0;
-  let peak = 0;
   let yaw = 0;
   let pitch = 0;
   let frame = 0;
@@ -106,7 +104,18 @@ export function createCity(
   let lastFrame = 0;
   let elapsedInDay = 0;
   let dirty = true;
-  let lots: { x: number; z: number; height: number; riseAt: number }[] = [];
+
+  const offset = new Date(days[0].date).getUTCDay();
+  const weeks = Math.ceil((days.length + offset) / 7);
+  const max = Math.max(1, ...days.map((day) => day.count));
+  // Square-root scaling keeps quiet days visible beside the peak.
+  const tallest = Math.min(10, weeks * 0.3 + 3);
+  const lots = days.map((day, i) => ({
+    riseAt: -Infinity,
+    x: Math.floor((i + offset) / 7) - (weeks - 1) / 2,
+    z: ((i + offset) % 7) - 3,
+    height: day.count ? 0.4 + Math.sqrt(day.count / max) * tallest : 0.12,
+  }));
 
   function schedule() {
     if (!frame) frame = requestAnimationFrame(render);
@@ -121,9 +130,7 @@ export function createCity(
     );
     uniforms.emptyLot.value.set(night ? 0x424847 : 0xe4e9e7);
     palette.unshift(uniforms.emptyLot.value);
-    lots.forEach((_, i) =>
-      blocks.setColorAt(i, palette[days[first + i].level]),
-    );
+    lots.forEach((_, i) => blocks.setColorAt(i, palette[days[i].level]));
     blocks.instanceColor!.needsUpdate = true;
     schedule();
   }
@@ -160,46 +167,19 @@ export function createCity(
   function select(index: number) {
     if (uniforms.selected.value === index) return;
     uniforms.selected.value = index;
-    inspect(index < 0 ? null : first + index);
+    inspect(index < 0 ? null : index);
     schedule();
   }
 
   function reset() {
     // Look along the long side of the full calendar on narrow screens.
-    const yearAngle = canvas.clientWidth < 480 ? -1.04 : -0.44;
-    yaw = first === 0 ? yearAngle : 0.63;
+    yaw = canvas.clientWidth < 480 ? -1.04 : -0.44;
     pitch = 0.74;
     select(-1);
     fit();
   }
 
-  function show(start: number) {
-    first = start;
-    const visible = days.slice(start);
-    const offset = new Date(visible[0].date).getUTCDay();
-    const weeks = Math.ceil((visible.length + offset) / 7);
-    peak = visible.reduce(
-      (best, day, i) => (day.count > visible[best].count ? i : best),
-      0,
-    );
-    const max = Math.max(1, visible[peak].count);
-    // Square-root scaling keeps quiet days visible beside the peak.
-    const tallest = Math.min(10, weeks * 0.3 + 3);
-    lots = visible.map((day, i) => ({
-      riseAt: -Infinity,
-      x: Math.floor((i + offset) / 7) - (weeks - 1) / 2,
-      z: ((i + offset) % 7) - 3,
-      height: day.count ? 0.4 + Math.sqrt(day.count / max) * tallest : 0.12,
-    }));
-    blocks.count = lots.length;
-    seek(lots.length - 1);
-    started = performance.now();
-    paint();
-    reset();
-  }
-
-  // The timeline uses day indices within the current range. Keep every
-  // lot in place so seeking and rotating never change the camera framing.
+  // Keep every lot in place so seeking never changes the camera framing.
   function seek(index: number, play = false) {
     started = null;
     playing = play;
@@ -233,7 +213,7 @@ export function createCity(
     const activeMs = THREE.MathUtils.clamp(10000 / lots.length, 65, 210);
     let index = uniforms.through.value;
     while (playing) {
-      const duration = days[first + index].count ? activeMs : activeMs * 0.22;
+      const duration = days[index].count ? activeMs : activeMs * 0.22;
       if (elapsedInDay < duration) break;
       elapsedInDay -= duration;
       if (index === lots.length - 1) {
@@ -276,8 +256,7 @@ export function createCity(
     }
 
     const selected = uniforms.selected.value;
-    const focus = through < lots.length - 1 ? through : peak;
-    blocks.getMatrixAt(selected < 0 ? focus : selected, matrix);
+    blocks.getMatrixAt(selected < 0 ? through : selected, matrix);
     roof.set(0, 0.5, 0).applyMatrix4(matrix);
     renderer.render(scene, camera);
     roof.project(camera);
@@ -349,7 +328,7 @@ export function createCity(
     (e) => {
       const selected = uniforms.selected.value;
       const last = uniforms.through.value;
-      const i = selected >= 0 ? selected : last < lots.length - 1 ? last : peak;
+      const i = selected >= 0 ? selected : last;
       const keys: Record<string, number> = {
         Home: 0,
         End: last,
@@ -374,7 +353,10 @@ export function createCity(
   });
   resize.observe(canvas);
   const unwatch = watchTheme(paint);
-  show(0);
+  started = performance.now();
+  uniforms.through.value = days.length - 1;
+  paint();
+  reset();
 
   function dispose() {
     events.abort();
@@ -387,5 +369,5 @@ export function createCity(
     renderer.dispose();
   }
 
-  return { show, reset, seek, togglePlayback, dispose };
+  return { reset, seek, togglePlayback, dispose };
 }
