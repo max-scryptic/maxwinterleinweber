@@ -28,7 +28,7 @@ const short = (value: number) =>
 export function Goals() {
   return (
     <div className="max-w-xl">
-      <GrandPiano start={START} current={CURRENT} target={TARGET} />
+      <GrandPiano />
       <Progress start={START} current={CURRENT} target={TARGET} />
     </div>
   );

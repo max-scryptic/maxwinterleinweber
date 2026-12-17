@@ -175,7 +175,7 @@ for side in [-1, 1]:
     box(side*.647, .083, .715, .051, .188, .087, black, .007)
     rod((side*.647, .037, .754), (side*.647, .037, .762), .011)
 
-# Each key turns around its own balance pin. MIDI 21 through 108.
+# Lay out the 88 keys in MIDI order, from A0 through C8.
 pitch = .0238
 white = 0
 def is_sharp(midi):
@@ -187,7 +187,7 @@ for midi in range(21,109):
     x = (white-26)*pitch
     if sharp:
         box(x, .119, .746, .0129, .097, .031, black, .0015, .97,
-            name=f"key{midi}", pivot=(x, .187, .714))
+            name="keyboard")
     else:
         x += pitch/2
         white += 1
@@ -200,7 +200,7 @@ for midi in range(21,109):
         if is_sharp(midi-1):
             profile.extend([(left+.0069,.069), (left,.069)])
         slab(profile, .691, .733, ivory, .00048,
-             name=f"key{midi}", pivot=(x, .187, .714))
+             name="keyboard")
     if midi < 88:
         box(x, .338, .801, .011, .123, .016, wood, 0)
         box(x, .396, .824, .011, .024, .036, ivory, .003)
@@ -227,7 +227,7 @@ for x in [-.68, -.34, 0, .34, .68]:
 for y in [.44,1.19,2.014]:
     rod((-.79,y,.982), (-.79,y+.104,.982), .008)
     box(-.786, y+.052, .959, .006, .105, .036, brass)
-# Prop swings inwards to store beneath the lid.
+# Lid prop.
 foot = (.694, .792, .921)
 rod(foot, (.694, .792, 1.775), .013, black, name="prop", pivot=foot)
 rod(foot, (.694, .792, .965), .018, brass, name="prop", pivot=foot)
@@ -270,21 +270,17 @@ for side in [-1,1]:
         box(side*.272, y, .194, .051, .051, .388, black, .004, .73)
         box(side*.272, y, .012, .04, .04, .024, brass)
 
-# Join static parts per milestone, preserving the origins of moving pieces.
+# Join each assembly so the keyboard can render in two draws, one per material.
 for name, parts in objects.items():
     if len(parts) > 1:
         with bpy.context.temp_override(active_object=parts[0], selected_editable_objects=parts):
             bpy.ops.object.join()
     obj = parts[0]
     obj.name = name
-    # Mesh quantisation can re-centre geometry. Keep hinges as empty parents.
-    if name.startswith("key") or name in ("lid", "prop"):
-        obj.name = name + "Mesh"
-        pivot = bpy.data.objects.new(name, None)
-        bpy.context.collection.objects.link(pivot)
-        pivot.location = obj.location
-        obj.parent = pivot
-        obj.location = (0, 0, 0)
+    if name == "lid":
+        obj.rotation_euler.y = -.56
+    elif name == "prop":
+        obj.rotation_euler.y = -.74
 
 path = Path(__file__).resolve().parents[1] / "public/piano/grand.glb"
 if "--" in sys.argv:
