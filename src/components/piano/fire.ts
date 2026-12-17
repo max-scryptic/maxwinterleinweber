@@ -1,18 +1,14 @@
 import * as THREE from "three";
 
-// A single draw of upright, camera-facing flames attached to the soundboard,
-// keyboard and rim. More debt spreads the fire out from the centre.
-export function pianoFire() {
-  // Each source holds x, y, z and the heat threshold for ignition.
+// Spread sources over a disc using the golden angle. The centre burns
+// first, then the fire widens and grows taller as the debt increases.
+export function floorFire() {
   const sources: number[] = [];
-  for (let i = 0; i < 31; i++) {
-    const x = (i / 30 - 0.5) * 1.46;
-    sources.push(x, 0.93, -0.66, Math.abs(x) * 0.6);
-    sources.push(x, 0.735, -0.055, 0.22 + Math.abs(x) * 0.7);
-    const z = -0.37 - (i / 30) * 2.1;
-    const rim = 0.78 - 0.55 * THREE.MathUtils.smoothstep(-z, 0.85, 2.25);
-    sources.push(rim, 0.955, z, 0.12 - z * 0.28);
-    sources.push(-0.74, 0.97, z, 0.24 - z * 0.23);
+  const count = 112;
+  for (let i = 0; i < count; i++) {
+    const angle = i * Math.PI * (3 - Math.sqrt(5));
+    const r = Math.sqrt(i / count);
+    sources.push(r * Math.cos(angle), r * Math.sin(angle), r);
   }
   const geometry = new THREE.InstancedBufferGeometry();
   const quad = new THREE.PlaneGeometry();
@@ -20,7 +16,7 @@ export function pianoFire() {
   geometry.attributes = quad.attributes;
   geometry.setAttribute(
     "source",
-    new THREE.InstancedBufferAttribute(new Float32Array(sources), 4),
+    new THREE.InstancedBufferAttribute(new Float32Array(sources), 3),
   );
   const uniforms = { time: { value: 0 }, heat: { value: 0 } };
   const material = new THREE.ShaderMaterial({
@@ -28,7 +24,7 @@ export function pianoFire() {
     transparent: true,
     depthWrite: false,
     vertexShader: `
-      attribute vec4 source;
+      attribute vec3 source;
       uniform float time, heat;
       varying float phase, strength;
       varying vec2 vUv;
@@ -36,13 +32,14 @@ export function pianoFire() {
         vUv = uv;
         float seed = 100.0 * fract(sin(float(gl_InstanceID) * 12.9898) * 43758.5453);
         phase = seed + time * (6.0 + 2.0 * cos(seed));
-        strength = smoothstep(source.w, source.w + 0.22, heat);
-        float height = (0.1 + 0.74 * heat) * strength *
-          (0.72 + 0.31 * sin(seed) + 0.19 * sin(phase));
-        vec3 p = source.xyz;
-        p.y += height * (1.3 * uv.y - 0.08 + 0.05 * cos(seed));
+        float radius = source.z;
+        strength = 1.0 - smoothstep(0.73, 1.0, radius);
+        float height = (0.18 + 1.68 * heat) * (1.0 - 0.74 * radius) *
+          (0.85 + 0.23 * sin(seed) + 0.16 * sin(phase));
+        vec3 p = vec3(source.x, 0.0, source.y) * (0.08 + 0.88 * heat);
         vec4 view = modelViewMatrix * vec4(p, 1.0);
-        view.x += position.x * strength * (0.12 + 0.19 * heat);
+        view.y += height * (1.3 * uv.y - 0.045);
+        view.x += position.x * (0.06 + 0.38 * heat);
         gl_Position = projectionMatrix * view;
       }`,
     fragmentShader: `
@@ -65,16 +62,38 @@ export function pianoFire() {
   });
   const flames = new THREE.Mesh(geometry, material);
   flames.frustumCulled = false;
+  flames.position.set(0, 0, -1);
   flames.visible = false;
-  const light = new THREE.PointLight(0xff550c, 0, 3);
-  light.position.set(0.3, 1.1, -0.65);
-  flames.add(light);
+  // A soft pool of reflected light anchors the flames to the studio floor.
+  const glow = new THREE.Mesh(
+    new THREE.PlaneGeometry(),
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        varying vec2 vUv;
+        void main() {
+          float d = length(vUv - 0.5) * 2.0;
+          float alpha = 1.0 - smoothstep(0.15, 1.0, d);
+          gl_FragColor = vec4(1.0, 0.36, 0.03, alpha * 0.65);
+        }`,
+    }),
+  );
+  glow.rotation.x = -Math.PI / 2;
+  glow.renderOrder = -1;
+  flames.add(glow);
 
   function update(heat: number, time: number) {
     flames.visible = heat > 0;
     uniforms.heat.value = heat;
     uniforms.time.value = time;
-    light.intensity = heat * (4 + Math.sin(time * 11));
+    glow.scale.setScalar(0.3 + 2.65 * heat);
   }
 
   return { flames, update };
