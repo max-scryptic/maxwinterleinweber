@@ -24,31 +24,39 @@ const vertexShader = `
 const fragmentShader = `
   uniform float selected;
   uniform bool night;
+  uniform float through;
+  uniform vec3 emptyLot;
   varying vec3 tint;
   varying vec3 face;
   varying vec2 tile;
   varying float height;
   varying float id;
   void main() {
-    bool activeDay = id == selected;
+    bool activeDay = abs(id - selected) < .5;
     vec3 base = activeDay ? vec3(1., .55, .09) : tint;
+    if (id > through + .5) base = emptyLot * (night ? .44 : 1.08);
     vec3 color = base;
     if (face.y > .5) {
-      // Sunlit parapet with a slightly recessed roof.
-      vec2 edge = min(tile, 1. - tile);
-      if (height > .3 && min(edge.x, edge.y) < .08) {
-        color = mix(base, vec3(1.), .28);
+      // Light roof caps and darker walls keep adjacent towers distinct.
+      if (height > .2) {
+        vec2 edge = min(tile, 1. - tile);
+        float rim = 1. - smoothstep(.02, .12, min(edge.x, edge.y));
+        color = mix(base, vec3(1.), .08 + rim * .29);
       }
     } else {
-      color *= (abs(face.x) > .5 ? .72 : .48) * (.58 + .42 * tile.y);
-      if (height > .3) {
-        vec2 uv = tile * vec2(4., max(2., floor(height * 4.)));
+      float side = abs(face.x) > .5 ? .75 : .36;
+      color *= side * (.48 + .52 * tile.y);
+      if (height > .2) {
+        // Fade the windows out when a facade is only a few pixels wide.
+        float detail = 1. - smoothstep(.035, .095, fwidth(tile.x));
+        vec2 uv = tile * vec2(3., max(2., floor(height * 3.)));
         vec2 pane = abs(fract(uv) - .5);
         float light = fract(sin(dot(floor(uv), vec2(41.3, 13.1)) + id) * 1457.);
-        vec3 glass = night && light > .65 ? vec3(.95, 1., .59) : base * 1.3;
-        vec2 aa = min(fwidth(uv) * .5, .5);
-        vec2 mask = 1. - smoothstep(vec2(.26, .22) - aa, vec2(.26, .22) + aa, pane);
-        color = mix(color, glass, .75 * mask.x * mask.y);
+        vec3 glass = night && light > .84 ? vec3(.85, .95, .55) : base;
+        vec2 mask = 1. - smoothstep(vec2(.12, .08), vec2(.27, .21), pane);
+        color = mix(color, glass, .32 * detail * mask.x * mask.y);
+        float edge = min(tile.x, 1. - tile.x);
+        color *= .5 + .5 * smoothstep(.0, .075, edge);
       }
     }
     gl_FragColor = vec4(color, 1.);
@@ -61,6 +69,7 @@ export function createCity(
   marker: HTMLSpanElement,
   days: Day[],
   inspect: (index: number | null) => void,
+  onPlayback: (state: { index: number; playing: boolean }) => void,
 ) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -70,7 +79,12 @@ export function createCity(
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
   const scene = new THREE.Scene();
-  const uniforms = { selected: { value: -1 }, night: { value: false } };
+  const uniforms = {
+    selected: { value: -1 },
+    night: { value: false },
+    through: { value: 0 },
+    emptyLot: { value: new THREE.Color() },
+  };
   const blocks = new THREE.InstancedMesh(
     new THREE.BoxGeometry(),
     new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader }),
@@ -88,7 +102,11 @@ export function createCity(
   let pitch = 0;
   let frame = 0;
   let started: number | null = null;
-  let lots: { x: number; z: number; height: number }[] = [];
+  let playing = false;
+  let lastFrame = 0;
+  let elapsedInDay = 0;
+  let dirty = true;
+  let lots: { x: number; z: number; height: number; riseAt: number }[] = [];
 
   function schedule() {
     if (!frame) frame = requestAnimationFrame(render);
@@ -101,7 +119,8 @@ export function createCity(
     const palette = [1, 2, 3, 4].map(
       (n) => new THREE.Color(style.getPropertyValue(`--contrib-${n}`).trim()),
     );
-    palette.unshift(new THREE.Color(night ? 0x424847 : 0xe4e9e7));
+    uniforms.emptyLot.value.set(night ? 0x424847 : 0xe4e9e7);
+    palette.unshift(uniforms.emptyLot.value);
     lots.forEach((_, i) =>
       blocks.setColorAt(i, palette[days[first + i].level]),
     );
@@ -149,7 +168,7 @@ export function createCity(
     // Look along the long side of the full calendar on narrow screens.
     const yearAngle = canvas.clientWidth < 480 ? -1.04 : -0.44;
     yaw = first === 0 ? yearAngle : 0.63;
-    pitch = 0.58;
+    pitch = 0.74;
     select(-1);
     fit();
   }
@@ -167,36 +186,98 @@ export function createCity(
     // Square-root scaling keeps quiet days visible beside the peak.
     const tallest = Math.min(10, weeks * 0.3 + 3);
     lots = visible.map((day, i) => ({
+      riseAt: -Infinity,
       x: Math.floor((i + offset) / 7) - (weeks - 1) / 2,
       z: ((i + offset) % 7) - 3,
       height: day.count ? 0.4 + Math.sqrt(day.count / max) * tallest : 0.12,
     }));
     blocks.count = lots.length;
+    seek(lots.length - 1);
     started = performance.now();
     paint();
     reset();
   }
 
+  // The timeline uses day indices within the current range. Keep every
+  // lot in place so seeking and rotating never change the camera framing.
+  function seek(index: number, play = false) {
+    started = null;
+    playing = play;
+    elapsedInDay = 0;
+    lastFrame = performance.now();
+    uniforms.through.value = index;
+    for (const lot of lots) lot.riseAt = -Infinity;
+    if (play) lots[index].riseAt = lastFrame;
+    select(-1);
+    onPlayback({ index, playing });
+    dirty = true;
+    schedule();
+  }
+
+  function togglePlayback() {
+    const index = uniforms.through.value;
+    if (!playing && index === lots.length - 1) return seek(0, true);
+    playing = !playing;
+    lastFrame = performance.now();
+    select(-1);
+    onPlayback({ index, playing });
+    dirty = true;
+    schedule();
+  }
+
+  // Linger on busy days and move quickly through long stretches of empty
+  // tiles. A small frame cap keeps a background tab from skipping the year.
+  function advance(time: number) {
+    elapsedInDay += THREE.MathUtils.clamp(time - lastFrame, 0, 150);
+    lastFrame = time;
+    const activeMs = THREE.MathUtils.clamp(10000 / lots.length, 65, 210);
+    let index = uniforms.through.value;
+    while (playing) {
+      const duration = days[first + index].count ? activeMs : activeMs * 0.22;
+      if (elapsedInDay < duration) break;
+      elapsedInDay -= duration;
+      if (index === lots.length - 1) {
+        playing = false;
+      } else {
+        index++;
+        lots[index].riseAt = time - elapsedInDay;
+      }
+    }
+    if (index !== uniforms.through.value || !playing) {
+      uniforms.through.value = index;
+      onPlayback({ index, playing });
+    }
+    dirty = true;
+    if (playing) schedule();
+  }
+
   function render(time: number) {
     frame = 0;
-    if (started !== null) {
-      const elapsed = motion.matches ? 940 : time - started;
-      lots.forEach(({ x, z, height }, i) => {
+    if (playing) advance(time);
+    const through = uniforms.through.value;
+    if (started !== null || dirty) {
+      const elapsed = started === null || motion.matches ? 940 : time - started;
+      lots.forEach(({ x, z, height, riseAt }, i) => {
         const delay = (i / lots.length) * 390;
-        const t = THREE.MathUtils.smoothstep(elapsed, delay, delay + 550);
-        const h = THREE.MathUtils.lerp(0.12, height, t);
-        matrix.makeScale(0.86, h, 0.86).setPosition(x, h / 2, z);
+        const t =
+          playing && !motion.matches && Number.isFinite(riseAt)
+            ? THREE.MathUtils.smoothstep(time, riseAt, riseAt + 180)
+            : THREE.MathUtils.smoothstep(elapsed, delay, delay + 550);
+        const h = i > through ? 0.12 : THREE.MathUtils.lerp(0.12, height, t);
+        matrix.makeScale(0.72, h, 0.72).setPosition(x, h / 2, z);
         blocks.setMatrixAt(i, matrix);
       });
       blocks.instanceMatrix.needsUpdate = true;
       blocks.computeBoundingSphere();
-      marker.style.opacity = elapsed > 500 ? "1" : "0";
+      marker.style.opacity = !playing && elapsed > 500 ? "1" : "0";
       if (elapsed < 940) schedule();
       else started = null;
+      dirty = false;
     }
 
     const selected = uniforms.selected.value;
-    blocks.getMatrixAt(selected < 0 ? peak : selected, matrix);
+    const focus = through < lots.length - 1 ? through : peak;
+    blocks.getMatrixAt(selected < 0 ? focus : selected, matrix);
     roof.set(0, 0.5, 0).applyMatrix4(matrix);
     renderer.render(scene, camera);
     roof.project(camera);
@@ -211,6 +292,7 @@ export function createCity(
     | undefined;
 
   function pick(event: PointerEvent) {
+    if (playing) return;
     const rect = canvas.getBoundingClientRect();
     ray.setFromCamera(
       new THREE.Vector2(
@@ -219,7 +301,8 @@ export function createCity(
       ),
       camera,
     );
-    select(ray.intersectObject(blocks)[0]?.instanceId ?? -1);
+    const hit = ray.intersectObject(blocks)[0]?.instanceId ?? -1;
+    select(hit <= uniforms.through.value ? hit : -1);
   }
 
   canvas.addEventListener(
@@ -265,8 +348,8 @@ export function createCity(
     "keydown",
     (e) => {
       const selected = uniforms.selected.value;
-      const i = selected < 0 ? peak : selected;
-      const last = lots.length - 1;
+      const last = uniforms.through.value;
+      const i = selected >= 0 ? selected : last < lots.length - 1 ? last : peak;
       const keys: Record<string, number> = {
         Home: 0,
         End: last,
@@ -278,6 +361,7 @@ export function createCity(
       if (e.key === "Escape") return reset();
       if (!Object.hasOwn(keys, e.key)) return;
       e.preventDefault();
+      if (playing) togglePlayback();
       select(THREE.MathUtils.clamp(keys[e.key], 0, last));
     },
     options,
@@ -303,5 +387,5 @@ export function createCity(
     renderer.dispose();
   }
 
-  return { show, reset, dispose };
+  return { show, reset, seek, togglePlayback, dispose };
 }

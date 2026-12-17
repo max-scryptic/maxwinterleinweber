@@ -1,9 +1,10 @@
 "use client";
 
-import { Box, Grid3X3, RotateCcw } from "lucide-react";
+import { Box, Grid3X3, Pause, Play, RotateCcw } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -86,6 +87,10 @@ function City({ days, onError }: { days: Day[]; onError: () => void }) {
   const [range, setRange] = useState<number | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [ready, setReady] = useState(false);
+  const [{ index, playing }, setPlayback] = useState({
+    index: days.length - 1,
+    playing: false,
+  });
 
   useEffect(() => {
     const element = canvas.current!;
@@ -93,7 +98,13 @@ function City({ days, onError }: { days: Day[]; onError: () => void }) {
     import("./contribution-city")
       .then(({ createCity }) => {
         if (cancelled) return;
-        city.current = createCity(element, marker.current!, days, setSelected);
+        city.current = createCity(
+          element,
+          marker.current!,
+          days,
+          setSelected,
+          setPlayback,
+        );
         setReady(true);
       })
       .catch(() => {
@@ -107,10 +118,22 @@ function City({ days, onError }: { days: Day[]; onError: () => void }) {
   }, [days]);
 
   const start = range === null ? 0 : Math.max(0, days.length - range);
-  const peak = days
-    .slice(start)
-    .reduce((best, day) => (day.count > best.count ? day : best));
-  const day = selected === null ? peak : days[selected];
+  const { peak, totals } = useMemo(() => {
+    let sum = 0;
+    let peak = start;
+    const totals: number[] = [];
+    for (let i = start; i < days.length; i++) {
+      if (days[i].count > days[peak].count) peak = i;
+      sum += days[i].count;
+      totals.push(sum);
+    }
+    return { peak, totals };
+  }, [days, start]);
+  const through = start + index;
+  const complete = !playing && through === days.length - 1;
+  const focus = selected ?? (complete ? peak : through);
+  const day = days[focus];
+  const when = date.format(new Date(days[through].date));
   const label = `${date.format(new Date(day.date))} · ${day.count.toLocaleString("en")} contribution${day.count === 1 ? "" : "s"}`;
 
   return (
@@ -129,8 +152,8 @@ function City({ days, onError }: { days: Day[]; onError: () => void }) {
           role="slider"
           aria-label="Daily contributions. Use arrow keys to explore days."
           aria-valuemin={1}
-          aria-valuemax={days.length - start}
-          aria-valuenow={days.indexOf(day) - start + 1}
+          aria-valuemax={index + 1}
+          aria-valuenow={focus - start + 1}
           aria-valuetext={label}
           tabIndex={0}
           className="block h-[clamp(15rem,28vw,23rem)] w-full cursor-grab touch-pan-y rounded-sm active:cursor-grabbing"
@@ -155,13 +178,51 @@ function City({ days, onError }: { days: Day[]; onError: () => void }) {
           <RotateCcw aria-hidden className="size-3.5" />
         </button>
       </div>
+      <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md bg-secondary/60 px-3 py-2">
+        <button
+          type="button"
+          disabled={!ready}
+          onClick={() => city.current?.togglePlayback()}
+          className="inline-flex h-8 min-w-28 items-center justify-center gap-2 rounded-sm bg-primary px-3 text-xs font-medium text-primary-foreground disabled:opacity-50"
+        >
+          {playing ? (
+            <Pause className="size-3.5" aria-hidden />
+          ) : (
+            <Play className="size-3.5" aria-hidden />
+          )}
+          {playing ? "Pause" : complete ? "Time-lapse" : "Resume"}
+        </button>
+        <input
+          type="range"
+          min={0}
+          max={totals.length - 1}
+          value={index}
+          disabled={!ready}
+          aria-label="Time-lapse date"
+          aria-valuetext={when}
+          onChange={(event) =>
+            city.current?.seek(event.currentTarget.valueAsNumber)
+          }
+          className="order-last h-6 w-full cursor-pointer accent-contrib-3 sm:order-none sm:w-auto sm:min-w-24 sm:flex-1"
+        />
+        <div className="ml-auto w-24 text-right text-xs tabular-nums">
+          <p className="font-medium text-foreground">{when}</p>
+          <p className="text-muted-foreground">
+            {totals[index].toLocaleString("en")} total
+          </p>
+        </div>
+      </div>
       <figcaption className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
         <div className="space-y-1">
           <p className="font-medium text-foreground tabular-nums">
-            {selected === null && "Peak · "}
+            {selected === null && complete && "Peak · "}
             {label}
           </p>
-          <p>Drag to rotate · Hover or tap to inspect</p>
+          <p>
+            {playing
+              ? "Quiet days play faster · Pause to inspect"
+              : "Drag to rotate · Hover or tap to inspect"}
+          </p>
         </div>
         <div role="group" aria-label="City time range" className="flex gap-1">
           {[null, 90, 30].map((n) => (
