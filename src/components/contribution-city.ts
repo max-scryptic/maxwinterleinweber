@@ -369,5 +369,5 @@ export function createCity(
     renderer.dispose();
   }
 
-  return { reset, seek, togglePlayback, dispose };
+  return { seek, togglePlayback, dispose };
 }

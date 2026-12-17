@@ -1,6 +1,6 @@
 "use client";
 
-import { Box, Grid3X3, Pause, Play, RotateCcw } from "lucide-react";
+import { Box, Grid3X3, Pause, Play } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -153,15 +153,6 @@ function City({ days, onError }: { days: Day[]; onError: () => void }) {
           </span>
           <span className="h-3 w-px bg-foreground" />
         </span>
-        <button
-          type="button"
-          aria-label="Reset city view"
-          title="Reset city view"
-          onClick={() => city.current?.reset()}
-          className="absolute top-0 right-0 grid size-8 place-items-center rounded-sm border border-border bg-card text-muted-foreground hover:text-foreground"
-        >
-          <RotateCcw aria-hidden className="size-3.5" />
-        </button>
       </div>
       <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md bg-secondary/60 px-3 py-2">
         <button
