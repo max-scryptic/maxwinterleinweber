@@ -1,5 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 
+import { ActivityViews } from "./activity-views";
 import { GitHubMark } from "@/components/marks";
 import {
   GITHUB_PROFILE,
@@ -96,41 +97,44 @@ function monthLabels(weeks: (Day | null)[][]) {
 export async function GitHubActivity() {
   const contributions = await getContributions();
 
+  const profile = (
+    <a
+      href={GITHUB_PROFILE}
+      target="_blank"
+      rel="noopener noreferrer me"
+      className="group inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-foreground focus-visible:outline-none"
+    >
+      <GitHubMark className="size-4" />@{GITHUB_USER}
+      <ArrowUpRight
+        aria-hidden="true"
+        className="size-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+      />
+    </a>
+  );
+
   return (
-    <article className="overflow-hidden rounded-[0.25rem] border border-border bg-card">
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-6 pt-6 sm:px-10 sm:pt-8">
-        <p className="text-base text-subtle-foreground sm:text-lg">
-          {contributions ? (
-            <>
-              <strong className="font-semibold text-foreground">
-                {number.format(contributions.total)}
-              </strong>{" "}
-              contributions in the last year
-            </>
-          ) : (
-            "What I've been building lately"
-          )}
-        </p>
-
-        <a
-          href={GITHUB_PROFILE}
-          target="_blank"
-          rel="noopener noreferrer me"
-          className="group inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-foreground focus-visible:outline-none"
+    <article className="overflow-hidden rounded-[0.25rem] border border-border bg-card px-6 py-6 sm:px-10 sm:py-8">
+      {contributions ? (
+        <ActivityViews
+          days={contributions.days}
+          heading={
+            <div className="space-y-1">
+              <p className="text-base text-subtle-foreground sm:text-lg">
+                <strong className="font-semibold text-foreground">
+                  {number.format(contributions.total)}
+                </strong>{" "}
+                contributions in the last year
+              </p>
+              {profile}
+            </div>
+          }
         >
-          <GitHubMark className="size-4" />@{GITHUB_USER}
-          <ArrowUpRight
-            aria-hidden="true"
-            className="size-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-          />
-        </a>
-      </div>
-
-      <div className="px-6 pt-6 pb-6 sm:px-10 sm:pb-8">
-        {contributions ? (
           <Calendar days={contributions.days} />
-        ) : (
-          <p className="text-sm text-muted-foreground">
+        </ActivityViews>
+      ) : (
+        <>
+          {profile}
+          <p className="mt-4 text-sm text-muted-foreground">
             The activity grid could not be loaded just now. It is all on{" "}
             <a
               href={GITHUB_PROFILE}
@@ -142,8 +146,8 @@ export async function GitHubActivity() {
             </a>
             .
           </p>
-        )}
-      </div>
+        </>
+      )}
     </article>
   );
 }
