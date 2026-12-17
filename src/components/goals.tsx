@@ -1,3 +1,7 @@
+"use client";
+
+import { useState, type PointerEvent } from "react";
+import type { Mode } from "./photo-model-switch";
 import { GrandPiano } from "./piano/piano";
 
 /*
@@ -26,10 +30,24 @@ const short = (value: number) =>
   `${value < 0 ? "-" : ""}£${Math.abs(value) / 1000}${value === 0 ? "" : "k"}`;
 
 export function Goals() {
+  const [mode, setMode] = useState<Mode>("photo");
+  const [preview, setPreview] = useState<number | null>(null);
+  // Outside a preview, always show the completed goal.
+  const progress =
+    preview === null ? 1 : preview / (preview < 0 ? -START : TARGET);
+
+  function choose(next: Mode) {
+    setPreview(null);
+    setMode(next);
+  }
+
   return (
     <div className="max-w-xl">
-      <GrandPiano />
-      <Progress start={START} current={CURRENT} target={TARGET} />
+      <GrandPiano mode={mode} choose={choose} progress={progress} />
+      <Progress
+        preview={preview}
+        scrub={mode === "model" ? setPreview : undefined}
+      />
     </div>
   );
 }
@@ -41,14 +59,15 @@ export function Goals() {
  * under the bar shows £0, where the debt is cleared and the saving starts.
  */
 function Progress({
-  start,
-  current,
-  target,
+  preview,
+  scrub,
 }: {
-  start: number;
-  current: number;
-  target: number;
+  preview: number | null;
+  scrub?: (amount: number | null) => void;
 }) {
+  const start = START;
+  const target = TARGET;
+  const current = preview ?? CURRENT;
   const count = Math.ceil((target - start) / BLOCK);
   const blocks = Array.from({ length: count }, (_, i) => {
     const from = start + i * BLOCK;
@@ -64,13 +83,28 @@ function Progress({
    * (width + gap) / count wide, and the k-th gap is centred one half-gap
    * before k of those.
    */
-  const zero = `calc(${-start / BLOCK / count} * (100% + 4px) - 2px)`;
+  function marker(amount: number) {
+    const fraction = (amount - start) / (target - start);
+    return `clamp(0px, ${fraction} * (100% + 4px) - 2px, 100%)`;
+  }
+
+  function point(event: PointerEvent<HTMLDivElement>) {
+    if (!scrub || !event.isPrimary) return;
+    const { left, width } = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX - left;
+    // Match the gap centres, with a small landing zone at zero and both ends.
+    const amount = start + ((x + 2) / (width + 4)) * (target - start);
+    const snap = ((target - start) * 4) / width;
+    if (x <= 4) scrub(start);
+    else if (x >= width - 4) scrub(target);
+    else scrub(Math.abs(amount) < snap ? 0 : Math.round(amount / 1000) * 1000);
+  }
 
   return (
     <div className="mt-8 font-mono text-xs tracking-wider uppercase">
       <div className="mb-3 flex items-baseline justify-between gap-4">
         <h3 className="font-sans font-semibold tracking-[0.14em] text-faint-foreground">
-          Current progress
+          {preview === null ? "Current progress" : "Preview"}
         </h3>
         <p className="text-muted-foreground tabular-nums">
           <span
@@ -83,10 +117,55 @@ function Progress({
       </div>
 
       <div
-        role="img"
-        aria-label={`Current progress: ${gbp.format(current)} of ${gbp.format(target)}`}
+        role={scrub ? "slider" : "img"}
+        aria-label={
+          scrub
+            ? "Preview piano savings"
+            : `Current progress: ${gbp.format(current)} of ${gbp.format(target)}`
+        }
+        aria-valuemin={scrub && start}
+        aria-valuemax={scrub && target}
+        aria-valuenow={scrub && current}
+        aria-valuetext={scrub && gbp.format(current)}
+        tabIndex={scrub ? 0 : undefined}
+        className={
+          scrub && "cursor-ew-resize touch-pan-y rounded-sm outline-offset-4"
+        }
+        onPointerEnter={point}
+        onPointerMove={point}
+        onPointerDown={point}
+        onPointerLeave={() => scrub?.(null)}
+        onPointerCancel={() => scrub?.(null)}
+        onPointerUp={(e) => {
+          if (e.pointerType !== "mouse") scrub?.(null);
+        }}
+        onBlur={() => scrub?.(null)}
+        onKeyDown={(e) => {
+          if (!scrub) return;
+          const values: Record<string, number | null> = {
+            Home: start,
+            End: target,
+            ArrowRight: current + BLOCK,
+            ArrowUp: current + BLOCK,
+            ArrowLeft: current - BLOCK,
+            ArrowDown: current - BLOCK,
+            Escape: null,
+          };
+          if (!Object.hasOwn(values, e.key)) return;
+          e.preventDefault();
+          const amount = values[e.key];
+          scrub(
+            amount === null ? null : Math.max(start, Math.min(target, amount)),
+          );
+        }}
       >
-        <div className="flex h-5 gap-1">
+        <div className="relative flex h-5 gap-1">
+          {preview !== null && (
+            <div
+              className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-foreground ring-1 ring-background"
+              style={{ left: marker(preview) }}
+            />
+          )}
           {blocks.map((fill, i) => (
             <div key={i} className={`flex-1 rounded-[2px] ${fill}`} />
           ))}
@@ -95,7 +174,7 @@ function Progress({
         <div className="relative mt-2 h-4 text-muted-foreground normal-case tabular-nums">
           <span className="absolute left-0">{short(start)}</span>
           {start < 0 && (
-            <span className="absolute -translate-x-1/2" style={{ left: zero }}>
+            <span className="absolute -translate-x-1/2" style={{ left: marker(0) }}>
               £0
             </span>
           )}
