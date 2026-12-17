@@ -43,7 +43,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
   sideLogo.scale.set(0.315, 0.079, 1);
   scene.add(floor, stool, logo, sideLogo);
 
-  // Start close to the angle of the photograph, with the keyboard on the left.
+  // Start with the keyboard on the left.
   let yaw = 0.88;
   let pitch = 0.105;
   const focus = new THREE.Vector3(0, 0.81, -1);
@@ -73,7 +73,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
   let assembled: number | undefined;
   let cameraDirty = true;
 
-  // Fit the projected outline to the same square as the photo at every angle.
+  // Fit the projected outline to the square at every angle.
   let frame = 0;
   function fitCamera() {
     const distance = 6;
@@ -182,8 +182,6 @@ export async function createScene(canvas: HTMLCanvasElement) {
     renderer.setSize(width, width, false);
     cancelAnimationFrame(frame);
     render(performance.now());
-    // Leave the photo in place until the first frame is ready.
-    canvas.style.opacity = "1";
   });
   resize.observe(canvas);
 

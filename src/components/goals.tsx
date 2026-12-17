@@ -1,8 +1,7 @@
 "use client";
 
 import { useState, type PointerEvent } from "react";
-import type { Mode } from "./photo-model-switch";
-import { GrandPiano } from "./piano/piano";
+import { GrandPiano, type PianoStatus } from "./piano/piano";
 
 /*
  * A new Steinway Model D, the concert grand and the top of the range, at the
@@ -30,23 +29,18 @@ const short = (value: number) =>
   `${value < 0 ? "-" : ""}£${Math.abs(value) / 1000}${value === 0 ? "" : "k"}`;
 
 export function Goals() {
-  const [mode, setMode] = useState<Mode>("photo");
+  const [status, setStatus] = useState<PianoStatus>("loading");
   const [preview, setPreview] = useState<number | null>(null);
   // Outside a preview, always show the completed goal.
   const progress =
     preview === null ? 1 : preview / (preview < 0 ? -START : TARGET);
 
-  function choose(next: Mode) {
-    setPreview(null);
-    setMode(next);
-  }
-
   return (
     <div className="max-w-xl">
-      <GrandPiano mode={mode} choose={choose} progress={progress} />
+      <GrandPiano progress={progress} status={status} onStatus={setStatus} />
       <Progress
         preview={preview}
-        scrub={mode === "model" ? setPreview : undefined}
+        scrub={status === "ready" ? setPreview : undefined}
       />
     </div>
   );
