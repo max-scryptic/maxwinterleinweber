@@ -1,11 +1,11 @@
 "use client";
 
-import { Box, Camera } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 
 import portrait from "@/assets/max.png";
 import { FadeImage } from "@/components/fade-image";
+import { PhotoModelSwitch, type Mode } from "@/components/photo-model-switch";
 import { ASPECT, OPENING, versionOf } from "@/lib/figure";
 import { warm } from "@/lib/warm";
 
@@ -55,16 +55,6 @@ const FRAME_SKY = [
   "radial-gradient(55% 35% at 25% 15%, rgba(110, 76, 190, 0.45), transparent 80%)",
   "linear-gradient(170deg, #1b0f66 0%, #0d0648 45%, #030225 100%)",
 ].join(", ");
-
-type Mode = "photo" | "model";
-
-function segment(active: boolean) {
-  return `inline-flex h-8 items-center gap-1.5 rounded-[0.1875rem] px-3.5 text-sm font-medium transition focus-visible:ring-2 focus-visible:ring-foreground focus-visible:outline-none ${
-    active
-      ? "bg-primary text-primary-foreground"
-      : "text-muted-foreground hover:text-foreground"
-  }`;
-}
 
 /**
  * The portrait beside the introduction, and the switch that turns it into the
@@ -143,32 +133,12 @@ export function PortraitSwitch() {
         </div>
       </div>
 
-      <div
-        role="group"
-        aria-label="Portrait"
-        className="inline-flex items-center rounded-[0.3125rem] border border-border bg-card p-1 shadow-xs"
-      >
-        <button
-          type="button"
-          aria-pressed={!model}
-          onClick={() => choose("photo")}
-          className={segment(!model)}
-        >
-          <Camera aria-hidden="true" className="size-4" />
-          Photo
-        </button>
-        <button
-          type="button"
-          aria-pressed={model}
-          onClick={() => choose("model")}
-          onPointerEnter={prefetch}
-          onFocus={prefetch}
-          className={segment(model)}
-        >
-          <Box aria-hidden="true" className="size-4" />
-          3D model
-        </button>
-      </div>
+      <PhotoModelSwitch
+        label="Portrait"
+        mode={mode}
+        choose={choose}
+        prefetch={prefetch}
+      />
     </div>
   );
 }
