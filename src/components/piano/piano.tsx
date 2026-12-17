@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useEffectEvent } from "react";
 
 import grandPiano from "@/assets/goals/grand-piano.jpg";
 import { PhotoModelSwitch, type Mode } from "@/components/photo-model-switch";
@@ -12,8 +12,23 @@ function prefetch() {
   });
 }
 
-export function GrandPiano() {
-  const [mode, setMode] = useState<Mode>("photo");
+export function GrandPiano({
+  mode,
+  choose,
+  progress,
+}: {
+  mode: Mode;
+  choose: (mode: Mode) => void;
+  progress: number;
+}) {
+  const setProgress = useRef<((amount: number) => void) | null>(null);
+  const sync = useEffectEvent(() => setProgress.current?.(progress));
+  const fallback = useEffectEvent(() => choose("photo"));
+
+  useEffect(() => {
+    sync();
+  }, [progress]);
+
   const canvas = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -25,15 +40,19 @@ export function GrandPiano() {
     import("./scene")
       .then(async ({ createScene }) => {
         if (cancelled) return;
-        dispose = await createScene(element);
-        if (cancelled) dispose();
+        const scene = await createScene(element);
+        dispose = scene.dispose;
+        if (cancelled) return dispose();
+        setProgress.current = scene.setProgress;
+        sync();
       })
       .catch(() => {
-        if (!cancelled) setMode("photo");
+        if (!cancelled) fallback();
       });
 
     return () => {
       cancelled = true;
+      setProgress.current = null;
       dispose?.();
     };
   }, [mode]);
@@ -60,7 +79,7 @@ export function GrandPiano() {
       <PhotoModelSwitch
         label="Piano"
         mode={mode}
-        choose={setMode}
+        choose={choose}
         prefetch={prefetch}
       />
     </div>

@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { assembly } from "./assembly";
+import { pianoFire } from "./fire";
 import { shadow, signature, studio } from "./studio";
 
 export async function createScene(canvas: HTMLCanvasElement) {
@@ -11,6 +13,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
     antialias: true,
     alpha: true,
   });
+  renderer.localClippingEnabled = true;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
@@ -63,10 +66,17 @@ export async function createScene(canvas: HTMLCanvasElement) {
     }
   });
 
+  const assemble = assembly(model, scene);
+  const fire = pianoFire();
+  scene.add(fire.flames);
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  let progress = 1;
+  let assembled = -1;
+  let cameraDirty = true;
+
   // Fit the projected outline to the same square as the photo at every angle.
   let frame = 0;
-  function render() {
-    frame = 0;
+  function fitCamera() {
     const distance = 6;
     camera.position
       .setFromSphericalCoords(distance, Math.PI / 2 - pitch, yaw)
@@ -85,18 +95,51 @@ export async function createScene(canvas: HTMLCanvasElement) {
       2 * Math.atan(width / (2 * distance)),
     );
     camera.setViewOffset(width, width, center.x, -center.y, width, width);
+  }
+
+  function schedule() {
+    if (!frame) frame = requestAnimationFrame(render);
+  }
+
+  function render(time: number) {
+    frame = 0;
+    if (cameraDirty) {
+      fitCamera();
+      cameraDirty = false;
+    }
+    // Debt previews show the whole instrument burning. Only recalculate
+    // shadows when the geometry changes, never for the flicker alone.
+    const build = progress < 0 ? 1 : progress;
+    if (build !== assembled) {
+      assemble(build);
+      assembled = build;
+      floor.material.opacity = THREE.MathUtils.smoothstep(build, 0, 0.12);
+      stool.material.opacity = THREE.MathUtils.smoothstep(build, 0.73, 0.8);
+      logo.visible = sideLogo.visible = build >= 0.73;
+      sun.shadow.needsUpdate = true;
+    }
+    const heat = Math.max(0, -progress);
+    fire.update(heat, reducedMotion.matches ? 0 : time / 1000);
     renderer.render(scene, camera);
+    if (heat && !reducedMotion.matches) schedule();
+  }
+
+  function setProgress(value: number) {
+    progress = value;
+    schedule();
   }
 
   function rotate(dx: number, dy: number) {
     yaw -= dx * 0.011;
     pitch = THREE.MathUtils.clamp(pitch + dy * 0.009, 0.04, 1.38);
-    if (!frame) frame = requestAnimationFrame(render);
+    cameraDirty = true;
+    schedule();
   }
 
   let pointer: { id: number; x: number; y: number } | undefined;
   const events = new AbortController();
   const options = { signal: events.signal };
+  reducedMotion.addEventListener("change", schedule, options);
   canvas.addEventListener(
     "pointerdown",
     (e) => {
@@ -139,13 +182,14 @@ export async function createScene(canvas: HTMLCanvasElement) {
     const width = canvas.clientWidth;
     if (!width) return;
     renderer.setSize(width, width, false);
-    render();
+    cancelAnimationFrame(frame);
+    render(performance.now());
     // Leave the photo in place until the first frame is ready.
     canvas.style.opacity = "1";
   });
   resize.observe(canvas);
 
-  return () => {
+  function dispose() {
     events.abort();
     resize.disconnect();
     cancelAnimationFrame(frame);
@@ -159,5 +203,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
     });
     environment.dispose();
     renderer.dispose();
-  };
+  }
+
+  return { setProgress, dispose };
 }
