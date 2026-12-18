@@ -1,11 +1,14 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { Box, Grid3X3, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Day } from "@/lib/github";
 import styles from "./activity.module.css";
 import type { createCity } from "./contribution-city";
+
+const SpaceCanvas = dynamic(() => import("./space-canvas"), { ssr: false });
 
 export function ActivityViews({
   days,
@@ -19,9 +22,12 @@ export function ActivityViews({
   const [view, setView] = useState<"Static" | "3D">("Static");
   const [failed, setFailed] = useState(false);
 
-  const [mounted, setMounted] = useState(false);
-  const [ready, setReady] = useState(false);
-  const sky = useRef<HTMLCanvasElement>(null);
+  const [phase, setPhase] = useState<"static" | "loading" | "moving" | "ready">(
+    "static",
+  );
+  const mounted = phase !== "static";
+  const ready = phase === "ready";
+  const sky = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const calendar = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -52,17 +58,16 @@ export function ActivityViews({
           days,
           setSelected,
           setPlayback,
-          (open) => {
-            setReady(open);
-            if (!open) setMounted(false);
-          },
+          (open) => setPhase(open ? "ready" : "static"),
         );
+        // Only mount the shared sky once the city has confirmed WebGL works.
+        setPhase("moving");
       })
       .catch(() => {
         if (cancelled) return;
         setFailed(true);
         setView("Static");
-        setMounted(false);
+        setPhase("static");
       });
     return () => {
       cancelled = true;
@@ -75,12 +80,13 @@ export function ActivityViews({
     if (name === view) return;
     setFailed(false);
     setView(name);
-    setReady(false);
-    if (city.current) city.current.expand(name === "3D");
-    else {
+    if (city.current) {
+      setPhase("moving");
+      city.current.expand(name === "3D");
+    } else {
       setSelected(null);
       setPlayback({ index: days.length - 1, playing: false });
-      setMounted(name === "3D");
+      setPhase(name === "3D" ? "loading" : "static");
     }
   }
 
@@ -92,14 +98,6 @@ export function ActivityViews({
 
   return (
     <>
-      {mounted && (
-        <div aria-hidden className={styles.sky}>
-          <canvas
-            ref={sky}
-            className="size-full object-cover opacity-0 mix-blend-screen"
-          />
-        </div>
-      )}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>{heading}</div>
         <div
@@ -141,6 +139,11 @@ export function ActivityViews({
             className="absolute inset-x-0 top-0 opacity-0"
           >
             <div className="relative" data-theme="dark">
+              <div aria-hidden className={styles.sky}>
+                <div ref={sky} className="size-full opacity-0">
+                  {phase !== "loading" && <SpaceCanvas />}
+                </div>
+              </div>
               <canvas
                 ref={canvas}
                 role="slider"

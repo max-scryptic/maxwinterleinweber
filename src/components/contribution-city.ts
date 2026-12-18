@@ -2,7 +2,6 @@ import * as THREE from "three";
 
 import type { Day } from "@/lib/github";
 import { currentTheme, watchTheme } from "@/lib/theme";
-import { paintSky } from "./city-sky";
 
 // One instanced draw for the entire calendar. Local coordinates keep the
 // windows the same size on short buildings and skyscrapers.
@@ -71,7 +70,7 @@ type CityElements = {
   panel: HTMLElement;
   calendar: HTMLElement;
   stage: HTMLElement;
-  sky: HTMLCanvasElement;
+  sky: HTMLDivElement;
 };
 
 export function createCity(
@@ -87,7 +86,6 @@ export function createCity(
     alpha: true,
   });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  paintSky(sky);
   const card = sky.closest("article")!;
   const grid = calendar.querySelector<HTMLElement>("[data-calendar-grid]")!;
   const controls = panel.querySelector<HTMLElement>("[data-playback]")!;
