@@ -40,8 +40,6 @@ export default async function Home() {
       tracks={tracks}
       pixelFont={pressStart.style.fontFamily}
       days={contributions?.days ?? []}
-      activity={activity}
-      videos={videos}
     >
       <div className="flex w-full flex-col lg:flex-row">
         <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-svh lg:w-80 lg:shrink-0 lg:flex-col lg:border-r lg:border-border lg:px-12 lg:py-14">

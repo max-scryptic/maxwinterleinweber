@@ -14,10 +14,15 @@ import {
 } from "lucide-react";
 import { StudioLoader } from "../scene-loader";
 import Scene from "./scene";
+import { timeline } from "./city-layout";
+import { CityControls } from "./city-controls";
+import type { Tape } from "./tapes";
+import { VideoControls } from "./video-controls";
 import { Spinner } from "../ui/spinner";
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -81,16 +86,13 @@ function Screen({ index, eject }: { index: number; eject: () => void }) {
   );
 }
 
-export function Console({
-  pixelFont,
-  tracks,
-  days,
-  activity,
-  videos,
-}: StudioProps) {
+export function Console({ pixelFont, tracks, days }: StudioProps) {
+  const [tape, setTape] = useState<Tape | null>(null);
   const [view, setView] = useState<View>("room");
   const pending = useRef<DeskSelection | null>(null);
   const [arrived, setArrived] = useState<View>("room");
+  const inCity = view === "activity" && arrived === view;
+  const city = useMemo(() => (inCity ? timeline(days) : null), [inCity, days]);
   const [preview, scrub] = useState<number | null>(null);
   const [pan, setPan] = useState<number | null>(null);
   const [angle, setAngle] = useState(0);
@@ -262,6 +264,7 @@ export function Console({
     (next: View) => {
       if (busy) return;
       pending.current = null;
+      setTape(null);
       setGear(null);
       setGlow(null);
       setHover(null);
@@ -277,12 +280,14 @@ export function Console({
         event.key === "Escape" &&
         !event.defaultPrevented &&
         !document.querySelector("dialog[open]")
-      )
-        go("room");
+      ) {
+        if (tape?.phase === "playing") ejectTape();
+        else go("room");
+      }
     }
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [go]);
+  }, [go, tape]);
 
   function rest() {
     setStage("idle");
@@ -311,10 +316,20 @@ export function Console({
   function arrive(destination: View) {
     setArrived(destination);
     const selection = pending.current;
-    if (destination !== "desk" || !selection) return;
+    if (!selection) return;
     pending.current = null;
+    if (selection.kind === "tape") {
+      if (destination === "videos")
+        setTape({ index: selection.index, phase: "loading" });
+      return;
+    }
+    if (destination !== "desk") return;
     if (selection.kind === "cd") music(0, selection.index);
     else toggle(selection.index);
+  }
+
+  function ejectTape() {
+    setTape((old) => (old ? { ...old, phase: "ejecting" } : null));
   }
 
   function advance(step: number) {
@@ -419,6 +434,14 @@ export function Console({
             {fontReady && (
               <Scene
                 studio={{
+                  city,
+                  drive: {
+                    tape,
+                    settled: (loaded) =>
+                      setTape((old) =>
+                        old && loaded ? { ...old, phase: "playing" } : null,
+                      ),
+                  },
                   days,
                   view,
                   pan: shift,
@@ -447,20 +470,28 @@ export function Console({
             )}
           </div>
         </div>
-        {ready && view === "room" && arrived === view && (
-          <Hotspots
-            layout={layout}
-            pan={shift}
-            highlight={setGlow}
-            go={go}
-            tracks={tracks}
-            track={track}
-            insert={(selection) => {
-              go("desk");
-              pending.current = selection;
-            }}
-          />
-        )}
+        {ready &&
+          (view === "room" || (view === "videos" && !tape)) &&
+          arrived === view && (
+            <Hotspots
+              layout={layout}
+              videoView={view === "videos"}
+              pan={shift}
+              highlight={setGlow}
+              go={go}
+              tracks={tracks}
+              track={track}
+              insert={(selection) => {
+                if (view === "videos") {
+                  setGlow(null);
+                  setTape({ index: selection.index, phase: "loading" });
+                } else {
+                  go(selection.kind === "tape" ? "videos" : "desk");
+                  pending.current = selection;
+                }
+              }}
+            />
+          )}
         {atDesk && (
           <section
             className={styles.targets}
@@ -617,14 +648,18 @@ export function Console({
           </>
         )}
       </div>
-      {ready && arrived === view && !busy && (
-        <Details
-          view={view}
-          activity={activity}
-          videos={videos}
-          preview={preview}
-          scrub={scrub}
+      {city && <CityControls clock={city} />}
+      {tape?.phase === "playing" && (
+        <VideoControls
+          sound={sound}
+          index={tape.index}
+          layout={layout}
+          eject={ejectTape}
+          onPlay={() => player.current?.pause()}
         />
+      )}
+      {ready && arrived === view && !busy && (
+        <Details view={view} preview={preview} scrub={scrub} />
       )}
       <dialog
         ref={controls}

@@ -84,12 +84,12 @@ export function shot(view: View, l: Layout, pan = 0): Shot {
       };
     case "videos":
       return {
-        focus: [tripodAt[0], 2, tripodAt[2]],
-        azimuth: 0.14,
-        pitch: 0.23,
-        unit: fit(11, portrait ? 13 : 10),
-        dx: portrait ? 0 : -w * 0.22,
-        dy: portrait ? -h * 0.2 : 0,
+        focus: [tripodAt[0] - 0.35, 1.99, 8.5],
+        azimuth: -0.21,
+        pitch: 0.22,
+        unit: fit(9.4, 8.25),
+        dx: 0,
+        dy: w <= 850 && h >= 540 ? -24 : 0,
       };
     case "piano":
       return {
