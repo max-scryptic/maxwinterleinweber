@@ -2,6 +2,7 @@ import * as THREE from "three";
 
 import type { Day } from "@/lib/github";
 import { currentTheme, watchTheme } from "@/lib/theme";
+import { paintSky } from "./city-sky";
 
 // One instanced draw for the entire calendar. Local coordinates keep the
 // windows the same size on short buildings and skyscrapers.
@@ -23,7 +24,7 @@ const vertexShader = `
 
 const fragmentShader = `
   uniform float selected;
-  uniform bool night;
+  uniform float space;
   uniform float through;
   uniform vec3 emptyLot;
   varying vec3 tint;
@@ -34,7 +35,7 @@ const fragmentShader = `
   void main() {
     bool activeDay = abs(id - selected) < .5;
     vec3 base = activeDay ? vec3(1., .55, .09) : tint;
-    if (id > through + .5) base = emptyLot * (night ? .44 : 1.08);
+    if (id > through + .5) base = mix(tint, emptyLot * .44, space);
     vec3 color = base;
     if (face.y > .5) {
       // Light roof caps and darker walls keep adjacent towers distinct.
@@ -52,7 +53,7 @@ const fragmentShader = `
         vec2 uv = tile * vec2(3., max(2., floor(height * 3.)));
         vec2 pane = abs(fract(uv) - .5);
         float light = fract(sin(dot(floor(uv), vec2(41.3, 13.1)) + id) * 1457.);
-        vec3 glass = night && light > .84 ? vec3(.85, .95, .55) : base;
+        vec3 glass = light > .84 ? vec3(.85, .95, .55) : base;
         vec2 mask = 1. - smoothstep(vec2(.12, .08), vec2(.27, .21), pane);
         color = mix(color, glass, .32 * detail * mask.x * mask.y);
         float edge = min(tile.x, 1. - tile.x);
@@ -64,12 +65,22 @@ const fragmentShader = `
   }
 `;
 
+type CityElements = {
+  canvas: HTMLCanvasElement;
+  marker: HTMLSpanElement;
+  panel: HTMLElement;
+  calendar: HTMLElement;
+  stage: HTMLElement;
+  sky: HTMLCanvasElement;
+};
+
 export function createCity(
-  canvas: HTMLCanvasElement,
-  marker: HTMLSpanElement,
+  { canvas, marker, panel, calendar, stage, sky }: CityElements,
   days: Day[],
   inspect: (index: number | null) => void,
   onPlayback: (state: { index: number; playing: boolean }) => void,
+  onSettled: (open: boolean) => void,
+  onNight: (night: boolean) => void,
 ) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -77,13 +88,16 @@ export function createCity(
     alpha: true,
   });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  paintSky(sky);
+  const grid = calendar.querySelector<HTMLElement>("[data-calendar-grid]")!;
+  const controls = panel.querySelector<HTMLElement>("[data-playback]")!;
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
   const scene = new THREE.Scene();
   const uniforms = {
     selected: { value: -1 },
-    night: { value: false },
+    space: { value: 0 },
     through: { value: 0 },
-    emptyLot: { value: new THREE.Color() },
+    emptyLot: { value: new THREE.Color(0x47526a) },
   };
   const blocks = new THREE.InstancedMesh(
     new THREE.BoxGeometry(),
@@ -99,7 +113,12 @@ export function createCity(
   let yaw = 0;
   let pitch = 0;
   let frame = 0;
-  let started: number | null = null;
+  let progress = 0;
+  let target = 1;
+  let transitioning = true;
+  let previousTime = 0;
+  let night = false;
+  let tileSize = 0.72;
   let playing = false;
   let lastFrame = 0;
   let elapsedInDay = 0;
@@ -109,7 +128,7 @@ export function createCity(
   const weeks = Math.ceil((days.length + offset) / 7);
   const max = Math.max(1, ...days.map((day) => day.count));
   // Square-root scaling keeps quiet days visible beside the peak.
-  const tallest = Math.min(10, weeks * 0.3 + 3);
+  const tallest = Math.min(8.5, weeks * 0.3 + 3);
   const lots = days.map((day, i) => ({
     riseAt: -Infinity,
     x: Math.floor((i + offset) / 7) - (weeks - 1) / 2,
@@ -121,23 +140,49 @@ export function createCity(
     if (!frame) frame = requestAnimationFrame(render);
   }
 
+  function palette(source: HTMLElement, empty: THREE.Color) {
+    const style = getComputedStyle(source);
+    return [
+      empty,
+      ...[1, 2, 3, 4].map(
+        (n) => new THREE.Color(style.getPropertyValue(`--contrib-${n}`).trim()),
+      ),
+    ];
+  }
+
+  const cityColors = palette(panel, uniforms.emptyLot.value);
+  const colors = cityColors.map(() => new THREE.Color());
+  let gridColors: THREE.Color[];
+
   function paint() {
-    const style = getComputedStyle(document.documentElement);
-    const night = currentTheme() === "dark";
-    uniforms.night.value = night;
-    const palette = [1, 2, 3, 4].map(
-      (n) => new THREE.Color(style.getPropertyValue(`--contrib-${n}`).trim()),
-    );
-    uniforms.emptyLot.value.set(night ? 0x424847 : 0xe4e9e7);
-    palette.unshift(uniforms.emptyLot.value);
-    lots.forEach((_, i) => blocks.setColorAt(i, palette[days[i].level]));
+    colors.forEach((color, level) => {
+      color.lerpColors(
+        gridColors[level],
+        cityColors[level],
+        uniforms.space.value,
+      );
+    });
+    days.forEach((day, i) => blocks.setColorAt(i, colors[day.level]));
     blocks.instanceColor!.needsUpdate = true;
+  }
+
+  function updateTheme() {
+    gridColors = palette(
+      calendar,
+      new THREE.Color(currentTheme() === "dark" ? 0x262626 : 0xebebeb),
+    );
+    paint();
     schedule();
   }
 
   // Frame the fully grown city, so the camera stays still as towers rise.
   function fit() {
-    camera.position.setFromSphericalCoords(80, Math.PI / 2 - pitch, yaw);
+    const tilt = THREE.MathUtils.smoothstep(progress, 0.09, 0.65);
+    camera.position.setFromSphericalCoords(
+      80,
+      Math.max(0.0001, (Math.PI / 2 - pitch) * tilt),
+      yaw * tilt,
+    );
     camera.lookAt(0, 0, 0);
     camera.updateMatrixWorld();
     const bounds = new THREE.Box3();
@@ -160,6 +205,25 @@ export function createCity(
     const markerSpace = (half * 26) / canvas.clientHeight;
     camera.bottom = center.y - half + markerSpace;
     camera.top = center.y + half + markerSpace;
+    // At the start, match the DOM grid exactly, including any horizontal
+    // scrolling on mobile. A top-down orthographic view maps weeks to X.
+    if (tilt < 1) {
+      const rect = grid.getBoundingClientRect();
+      const viewport = canvas.getBoundingClientRect();
+      const gap = parseFloat(getComputedStyle(grid).columnGap);
+      const step = (rect.width + gap) / weeks;
+      const left = (viewport.left - rect.left - rect.width / 2) / step;
+      const top = (rect.top + rect.height / 2 - viewport.top) / step;
+      const mix = (from: number, to: number) =>
+        THREE.MathUtils.lerp(from, to, tilt);
+      camera.left = mix(left, camera.left);
+      camera.right = mix(left + viewport.width / step, camera.right);
+      camera.top = mix(top, camera.top);
+      camera.bottom = mix(top - viewport.height / step, camera.bottom);
+      tileSize = mix(1 - gap / step, 0.78);
+    } else {
+      tileSize = 0.78;
+    }
     camera.updateProjectionMatrix();
     schedule();
   }
@@ -173,15 +237,14 @@ export function createCity(
 
   function reset() {
     // Look along the long side of the full calendar on narrow screens.
-    yaw = canvas.clientWidth < 480 ? -1.04 : -0.44;
-    pitch = 0.74;
+    yaw = canvas.clientWidth < 480 ? -0.97 : -0.17;
+    pitch = 0.68;
     select(-1);
     fit();
   }
 
   // Keep every lot in place so seeking never changes the camera framing.
   function seek(index: number, play = false) {
-    started = null;
     playing = play;
     elapsedInDay = 0;
     lastFrame = performance.now();
@@ -231,27 +294,88 @@ export function createCity(
     if (playing) schedule();
   }
 
+  function expand(open: boolean) {
+    // Take the short way back even after several full rotations.
+    yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+    target = open ? 1 : 0;
+    transitioning = true;
+    previousTime = 0;
+    if (playing) togglePlayback();
+    select(-1);
+    schedule();
+  }
+
+  // One reversible clock drives the handoff, camera tilt and building rise.
+  function transition(time: number) {
+    const delta = previousTime ? Math.min(80, time - previousTime) : 0;
+    previousTime = time;
+    progress = motion.matches
+      ? target
+      : THREE.MathUtils.clamp(
+          progress + (target ? delta / 1150 : -delta / 850),
+          0,
+          1,
+        );
+    // First cover the original squares, then fade their labels. Keeping
+    // one layer opaque prevents a flash of the card between the grids.
+    const fade = THREE.MathUtils.smoothstep(progress, 0, 0.055);
+    const space = THREE.MathUtils.smoothstep(progress, 0.08, 0.6);
+    const grow = THREE.MathUtils.smoothstep(progress, 0.08, 0.75);
+    if (space !== uniforms.space.value) {
+      uniforms.space.value = space;
+      paint();
+    }
+    const darkHeader = space >= 0.5;
+    if (night !== darkHeader) {
+      night = darkHeader;
+      onNight(night);
+    }
+    fit();
+    const height = THREE.MathUtils.lerp(
+      calendar.offsetHeight,
+      panel.offsetHeight,
+      grow,
+    );
+    stage.style.height = `${height}px`;
+    sky.style.opacity = String(space);
+    calendar.style.opacity = String(
+      1 - THREE.MathUtils.smoothstep(progress, 0.055, 0.1),
+    );
+    panel.style.opacity = String(fade);
+    controls.style.opacity = String(
+      THREE.MathUtils.smoothstep(progress, 0.7, 1),
+    );
+    dirty = true;
+    if (progress !== target) schedule();
+    else {
+      transitioning = false;
+      onSettled(target === 1);
+    }
+  }
+
   function render(time: number) {
     frame = 0;
+    if (transitioning) transition(time);
     if (playing) advance(time);
     const through = uniforms.through.value;
-    if (started !== null || dirty) {
-      const elapsed = started === null || motion.matches ? 940 : time - started;
+    if (dirty) {
       lots.forEach(({ x, z, height, riseAt }, i) => {
-        const delay = (i / lots.length) * 390;
+        const delay = 0.44 + (i / lots.length) * 0.21;
         const t =
           playing && !motion.matches && Number.isFinite(riseAt)
             ? THREE.MathUtils.smoothstep(time, riseAt, riseAt + 180)
-            : THREE.MathUtils.smoothstep(elapsed, delay, delay + 550);
-        const h = i > through ? 0.12 : THREE.MathUtils.lerp(0.12, height, t);
-        matrix.makeScale(0.72, h, 0.72).setPosition(x, h / 2, z);
+            : THREE.MathUtils.smoothstep(progress, delay, delay + 0.35);
+        const h =
+          THREE.MathUtils.lerp(0.015, 0.12, progress) +
+          (i > through ? 0 : (height - 0.12) * t);
+        matrix.makeScale(tileSize, h, tileSize).setPosition(x, h / 2, z);
         blocks.setMatrixAt(i, matrix);
       });
       blocks.instanceMatrix.needsUpdate = true;
       blocks.computeBoundingSphere();
-      marker.style.opacity = !playing && elapsed > 500 ? "1" : "0";
-      if (elapsed < 940) schedule();
-      else started = null;
+      marker.style.opacity = playing
+        ? "0"
+        : String(THREE.MathUtils.smoothstep(progress, 0.88, 1));
       dirty = false;
     }
 
@@ -349,16 +473,19 @@ export function createCity(
   const resize = new ResizeObserver(() => {
     if (!canvas.clientWidth || !canvas.clientHeight) return;
     renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+    if (!transitioning) stage.style.height = `${panel.offsetHeight}px`;
     fit();
   });
-  resize.observe(canvas);
-  const unwatch = watchTheme(paint);
-  started = performance.now();
+  resize.observe(panel);
+  const unwatch = watchTheme(updateTheme);
+  renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
   uniforms.through.value = days.length - 1;
-  paint();
+  updateTheme();
   reset();
 
   function dispose() {
+    stage.style.height = "";
+    calendar.style.opacity = "";
     events.abort();
     resize.disconnect();
     unwatch();
@@ -369,5 +496,5 @@ export function createCity(
     renderer.dispose();
   }
 
-  return { seek, togglePlayback, dispose };
+  return { expand, seek, togglePlayback, dispose };
 }
