@@ -15,6 +15,7 @@ import {
   TextureLoader,
   Vector3,
 } from "three";
+import { shot, between, type View } from "./views";
 import { display } from "./display";
 import { sticker, projects } from "./projects";
 import { Block } from "./shapes";
@@ -32,7 +33,7 @@ type Props = {
   index: number;
   font: string;
   inserted: boolean;
-  onZoom: (amount: number) => void;
+  onArrival: (view: View) => void;
   onDock: () => void;
   onReady: (ready: boolean) => void;
   onRest: () => void;
@@ -314,8 +315,15 @@ function Hardware({
   inserted,
   onDock,
   onRest,
-  onZoom,
+  onArrival,
 }: Props) {
+  const initial = shot("room", layout);
+  const journey = useRef({
+    view: studio.view,
+    start: initial,
+    current: initial,
+    time: 1,
+  });
   const carts = useRef<(Group | null)[]>([]);
   const deckScale = layout.compact ? 0.71 : 0.81;
   const progress = useRef(0);
@@ -340,7 +348,7 @@ function Hardware({
       ? Number(inserted)
       : MathUtils.clamp(prev + (inserted ? dt : -dt) / 2.28, 0, 1));
     const zoom = smooth(t, 0.54, 1);
-    if (t !== prev) onZoom(zoom);
+
     const moving = t > 0 && t < 1;
 
     const { deck, monitor, azimuth, pitch } = layout;
@@ -370,13 +378,24 @@ function Hardware({
       cart.scale.setScalar(lerp(scale, deckScale, travel) + 0.12 * focus);
     });
     const orbit = smooth(t, 0.4, 0.88);
-    const x = layout.offset / Math.cos(azimuth);
-    const look = new Vector3(
-      x,
-      (layout.center - x * Math.sin(azimuth) * Math.sin(pitch)) /
-        Math.cos(pitch),
-      0,
-    );
+    const trip = journey.current;
+    const goal = shot(studio.view, layout, studio.pan);
+    if (studio.view === "piano") goal.azimuth += studio.angle;
+    if (trip.view !== studio.view) {
+      trip.view = studio.view;
+      trip.start = trip.current;
+      trip.time = 0;
+    }
+    const travelling = trip.time < 1;
+    trip.time = still ? 1 : Math.min(1, trip.time + dt / 0.85);
+    trip.current =
+      trip.time === 1
+        ? goal
+        : between(trip.start, goal, smooth(trip.time, 0, 1));
+    if (trip.time < 1) invalidate();
+    else if (travelling) onArrival(studio.view);
+    const pose = trip.current;
+    const look = new Vector3(...pose.focus);
     look.lerp(
       new Vector3(
         monitor[0],
@@ -385,10 +404,18 @@ function Hardware({
       ),
       orbit,
     );
-    cam.rotation.set(-pitch * (1 - orbit), -azimuth * (1 - orbit), 0, "YXZ");
-    cam.position.set(0, 0, 32).applyQuaternion(cam.quaternion).add(look);
+    cam.rotation.set(
+      -pose.pitch * (1 - orbit),
+      -pose.azimuth * (1 - orbit),
+      0,
+      "YXZ",
+    );
+    cam.position
+      .set(-pose.dx / pose.unit, pose.dy / pose.unit, 58)
+      .applyQuaternion(cam.quaternion)
+      .add(look);
     const close = Math.max(size.width / 4.57, size.height / 2.62);
-    cam.zoom = layout.unit * Math.pow(close / layout.unit, zoom);
+    cam.zoom = pose.unit * Math.pow(close / pose.unit, zoom);
     cam.updateProjectionMatrix();
     if (t === 1 && prev < 1) onDock();
     if (t === 0 && prev > 0) onRest();
@@ -404,17 +431,18 @@ function Hardware({
         ]}
       />
       <directionalLight
-        position={[-6, 10, -3]}
+        position={[-14, 23, 6]}
         color={studio.night ? "#92baff" : "#ffba84"}
         intensity={studio.night ? 1.2 : 2.48}
         castShadow
-        shadow-mapSize={[1024, 1024]}
-        shadow-camera-left={-12}
-        shadow-camera-right={12}
-        shadow-camera-top={12}
-        shadow-camera-bottom={-12}
-        shadow-bias={-0.00024}
-        shadow-normalBias={0.018}
+        shadow-mapSize={[1536, 1536]}
+        shadow-camera-left={-36}
+        shadow-camera-right={36}
+        shadow-camera-top={34}
+        shadow-camera-bottom={-34}
+        shadow-camera-far={80}
+        shadow-bias={-0.00046}
+        shadow-normalBias={0.045}
       />
       <pointLight
         position={[-0.8, 2.71, 1.28]}
@@ -422,17 +450,39 @@ function Hardware({
         intensity={studio.night ? 13 : 7}
         distance={6}
       />
+      <pointLight
+        position={[-13, 6, 16]}
+        intensity={56}
+        distance={17}
+        color={studio.night ? "#adc5ff" : "#ffc593"}
+      />
+      <pointLight
+        position={[-10, 7, 1]}
+        intensity={124}
+        distance={24}
+        color={studio.night ? "#818aff" : "#ff9569"}
+      />
+      <pointLight
+        position={[14, 7, 1]}
+        intensity={96}
+        distance={20}
+        color="#ff9e59"
+      />
       <Room layout={layout} studio={studio} />
       <group name="player" position={[layout.monitor[0], 0, layout.monitor[2]]}>
-        <AudioRack playing={studio.playing} loaded={studio.track !== null} />
+        <AudioRack
+          playing={studio.playing}
+          loaded={studio.readyTrack !== null}
+        />
       </group>
-      <group position={layout.monitor} scale={monitorScale}>
+      <group name="desk" position={layout.monitor} scale={monitorScale}>
         <Monitor font={font} active={inserted ? index : hover} />
       </group>
       <Discs
         layout={layout}
         tracks={studio.tracks}
         loaded={studio.track}
+        onReady={studio.onDiscReady}
         reduced={reduced}
       />
       <group position={layout.deck} scale={deckScale}>
@@ -458,12 +508,13 @@ export default function Scene(props: Props) {
     <Canvas
       orthographic
       shadows="basic"
-      camera={{ position: [0, 0, 32], near: 0.1, far: 80 }}
+      camera={{ position: [0, 0, 32], near: 0.1, far: 125 }}
       frameloop="demand"
       dpr={1}
       gl={{ antialias: false, alpha: false }}
       flat
     >
+      <color attach="background" args={["#181426"]} />
       <Suspense fallback={null}>
         <Hardware {...props} />
         <Pixels

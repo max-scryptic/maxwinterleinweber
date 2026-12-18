@@ -19,13 +19,14 @@ function loose(
 }
 
 export function arrangement(width: number, height: number) {
-  const compact = width / height < 1.12;
+  const usable = Math.max(120, height - (height < 540 ? 92 : 148));
+  const compact = width / usable < 1.12;
   const azimuth = compact ? 0.39 : 0.55;
   const pitch = compact ? 0.62 : 0.5;
   const unit = compact
-    ? Math.min(width / 11.6, height / 12.9)
-    : Math.min(width / 16.4, height / 11.73);
-  const center = compact ? 0.94 : 1.13;
+    ? Math.min(width / 11.6, usable / 12.9)
+    : Math.min(width / 16.4, usable / 11.73);
+  const center = compact ? 0.94 : 1.35;
   const offset = compact ? 0.26 : 0.08;
   const monitor: Point = [-0.64, 0.57, -0.84];
   const deck: Point = compact ? [0.34, 0, 2.55] : [1.05, 0, 2.6];
@@ -55,7 +56,7 @@ export function arrangement(width: number, height: number) {
         loose(-0.38, 5.71, -1.13, 0.95),
         loose(3.43, 5.37, -0.63, 0.85, 0.055),
       ];
-  const poster: Point = compact ? [2.77, 4.59, -3.47] : [4.91, 3.14, -3.47];
+  const poster: Point = compact ? [2.77, 4.59, -3.47] : [4.34, 4.22, -3.47];
   const speaker: Point = [compact ? 3.19 : 3.77, 1.27, -1.28];
   const keyboard: Point = compact ? [-2.3, 0.15, 2.61] : [-2.42, 0.24, 2.96];
   const mixer: Point = compact ? [2.46, 0.17, 1.02] : [4.89, 0.25, 0.05];
@@ -135,25 +136,60 @@ export function cartTarget(layout: Layout, place: CartridgePose) {
   );
 }
 
+// One chromatic octave. The array index is the semitone above middle C.
+// Half positions sit between white keys, except at E/F and B/C.
+export const pianoKeys = (
+  [
+    ["C", 0],
+    ["C sharp", 0.5],
+    ["D", 1],
+    ["D sharp", 1.5],
+    ["E", 2],
+    ["F", 3],
+    ["F sharp", 3.5],
+    ["G", 4],
+    ["G sharp", 4.5],
+    ["A", 5],
+    ["A sharp", 5.5],
+    ["B", 6],
+    ["High C", 7],
+  ] as const
+).map(([name, position]) => {
+  const sharp = !Number.isInteger(position);
+  return {
+    name,
+    sharp,
+    x: (position - 3.5) * 0.44,
+    y: sharp ? 0.28 : 0.17,
+    z: sharp ? -0.08 : 0.18,
+    size: (sharp ? [0.232, 0.156, 0.71] : [0.41, 0.14, 1.21]) as Point,
+  };
+});
+
 export function keyTarget(layout: Layout, i: number) {
   const [x, y, z] = layout.keyboard;
   const scale = layout.compact ? 0.62 : 1;
-  const offset = (i - 3.5) * 0.44;
-  const angle = layout.azimuth - 0.12;
-  const key: Point = [
-    x + (Math.cos(0.12) * offset - Math.sin(0.12) * 0.23) * scale,
-    y + 0.25 * scale,
-    z + (Math.sin(0.12) * offset + Math.cos(0.12) * 0.23) * scale,
+  const key = pianoKeys[i];
+  const [width, height, depth] = key.size;
+  const center: Point = [
+    x + (Math.cos(0.12) * key.x - Math.sin(0.12) * key.z) * scale,
+    y + (key.y + height / 2) * scale,
+    z + (Math.sin(0.12) * key.x + Math.cos(0.12) * key.z) * scale,
   ];
+  // Project both axes of the key top. The shorter raised keys get first
+  // pick where they overlap the white keys at the back of the keyboard.
+  const angle = layout.azimuth - 0.12;
+  const c = Math.cos(angle),
+    s = Math.sin(angle),
+    tilt = Math.sin(layout.pitch);
+  const { left, top } = target(layout, center, width, depth);
   return {
-    ...target(
-      layout,
-      key,
-      0.44 * scale,
-      0.8 * scale,
-      -Math.atan(Math.sin(angle) * Math.sin(layout.pitch)),
-    ),
-    width: 0.44 * scale * layout.unit * Math.cos(angle),
+    left,
+    top,
+    width: (width + 0.03) * scale * layout.unit,
+    height: (depth + 0.1) * scale * layout.unit,
+    transform: `translate(-50%, -50%) matrix(${c}, ${-s * tilt}, ${s}, ${c * tilt}, 0, 0)`,
+    zIndex: key.sharp ? 1 : 0,
   };
 }
 

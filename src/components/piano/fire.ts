@@ -38,8 +38,8 @@ export function floorFire() {
           (0.85 + 0.23 * sin(seed) + 0.16 * sin(phase));
         vec3 p = vec3(source.x, 0.0, source.y) * (0.08 + 0.88 * heat);
         vec4 view = modelViewMatrix * vec4(p, 1.0);
-        view.y += height * (1.3 * uv.y - 0.045);
-        view.x += position.x * (0.06 + 0.38 * heat);
+        view.y += length(modelMatrix[1].xyz) * height * (1.3 * uv.y - 0.045);
+        view.x += length(modelMatrix[0].xyz) * position.x * (0.06 + 0.38 * heat);
         gl_Position = projectionMatrix * view;
       }`,
     fragmentShader: `
