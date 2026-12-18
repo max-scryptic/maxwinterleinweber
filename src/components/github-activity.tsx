@@ -113,7 +113,7 @@ export async function GitHubActivity() {
   );
 
   return (
-    <article className="overflow-hidden rounded-[0.25rem] border border-border bg-card px-6 py-6 sm:px-10 sm:py-8">
+    <article className="relative isolate overflow-hidden rounded-[0.25rem] border border-border bg-card px-6 py-6 sm:px-10 sm:py-8">
       {contributions ? (
         <ActivityViews
           days={contributions.days}
@@ -186,6 +186,7 @@ function Calendar({ days }: { days: Day[] }) {
           </div>
 
           <div
+            data-calendar-grid
             role="img"
             aria-label={`Contribution grid for the last year. Busiest day: ${describe(busiest)}.`}
             className="grid grid-flow-col grid-rows-7 gap-[2px] sm:gap-[3px]"
