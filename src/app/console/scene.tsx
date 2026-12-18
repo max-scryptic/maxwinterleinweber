@@ -1,0 +1,466 @@
+import {
+  Canvas,
+  useFrame,
+  useThree,
+  extend,
+  useLoader,
+} from "@react-three/fiber";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { Suspense, useEffect, useMemo, useRef } from "react";
+import {
+  Group,
+  MathUtils,
+  OrthographicCamera,
+  SRGBColorSpace,
+  TextureLoader,
+  Vector3,
+} from "three";
+import { display } from "./display";
+import { sticker, projects } from "./projects";
+import { Block } from "./shapes";
+import { Pixels } from "./pixels";
+import type { StudioState } from "./studio";
+import { Room } from "./room";
+import type { Layout } from "./placement";
+
+const Rounded = extend(RoundedBoxGeometry);
+type Props = {
+  layout: Layout;
+  studio: StudioState;
+  hover: number | null;
+  index: number;
+  font: string;
+  inserted: boolean;
+  onZoom: (amount: number) => void;
+  onDock: () => void;
+  onReady: (ready: boolean) => void;
+  onRest: () => void;
+};
+
+const trim = "#b8af9d",
+  dark = "#302e31",
+  red = "#ff5124";
+function Monitor({ font, active }: { font: string; active: number | null }) {
+  const screen = useMemo(
+    () =>
+      display(
+        font,
+        active === null
+          ? "PICK A CARTRIDGE"
+          : projects[active].name.toUpperCase(),
+      ),
+    [font, active],
+  );
+  useEffect(() => () => screen.dispose(), [screen]);
+  return (
+    <group scale={[1.22, 1, 1]}>
+      <Block
+        at={[0, 0.15, 0]}
+        size={[3.72, 0.29, 2.1]}
+        radius={0.12}
+        color={trim}
+      />
+      <Block at={[0, 0.34, 0]} size={[3.3, 0.26, 1.94]} color="#70685c" />
+      <Block
+        at={[0, 2.14, -0.68]}
+        size={[4.13, 3.35, 2.46]}
+        radius={0.28}
+        color="#cfc6b5"
+      />
+      <Block
+        at={[0, 2.14, 0.15]}
+        size={[4.37, 3.62, 1.6]}
+        radius={0.18}
+        color={trim}
+      />
+      <Block at={[0, 2.14, 0.48]} size={[4.43, 3.71, 1.02]} radius={0.17} />
+      <Block
+        at={[0, 2.35, 0.983]}
+        size={[4.08, 2.99, 0.16]}
+        radius={0.08}
+        color={trim}
+      />
+      <Block
+        at={[0, 2.35, 1.04]}
+        size={[3.94, 2.88, 0.16]}
+        radius={0.08}
+        color="#4a443e"
+      />
+      <Block
+        at={[0, 2.35, 1.09]}
+        size={[3.83, 2.76, 0.18]}
+        radius={0.09}
+        color="#181720"
+      />
+      {Array.from({ length: 12 }, (_, i) => (
+        <group key={i}>
+          <Block
+            at={[-1.5 + i * 0.27, 3.818, -1.16]}
+            size={[0.1, 0.014, 0.94]}
+            color="#4a4251"
+            radius={0}
+          />
+          <Block
+            at={[-2.067, 2.82, -1.72 + i * 0.092]}
+            size={[0.018, 1.14, 0.04]}
+            color="#4a4251"
+            radius={0}
+          />
+        </group>
+      ))}
+      <mesh position={[0, 2.35, 1.117]}>
+        <Rounded args={[3.68, 2.6, 0.18, 4, 0.09]} />
+        <meshBasicMaterial map={screen} toneMapped={false} />
+      </mesh>
+      {Array.from({ length: 13 }, (_, i) => (
+        <Block
+          key={i}
+          at={[-1.9 + 0.076 * i, 0.611, 0.995]}
+          size={[0.037, 0.19, 0.025]}
+          color="#6c6357"
+          radius={0.01}
+        />
+      ))}
+      {[0, 1, 2].map((i) => (
+        <Block
+          key={i}
+          at={[0.76 + i * 0.22, 0.62, 1.005]}
+          size={[0.165, 0.11, 0.085]}
+          color="#81796f"
+          radius={0.025}
+        />
+      ))}
+      <Block
+        at={[1.49, 0.62, 1]}
+        size={[0.09, 0.05, 0.04]}
+        radius={0.016}
+        color="#88d860"
+      />
+      <Block at={[1.82, 0.62, 1]} size={[0.34, 0.24, 0.1]} color={dark} />
+      <Block at={[1.82, 0.62, 1.055]} size={[0.26, 0.175, 0.09]} color={red} />
+    </group>
+  );
+}
+
+// The CRT sits high enough for the glass to clear a loaded cartridge.
+function AudioRack({ playing }: { playing: boolean }) {
+  return (
+    <>
+      <Block
+        at={[0, 0.285, 0]}
+        size={[4.94, 0.57, 2.47]}
+        color="#232339"
+        radius={0.065}
+      />
+      <Block at={[0, 0.29, 1.24]} size={[4.76, 0.44, 0.06]} color="#423952" />
+      {[-2, -1.52, -1.04, 1.4, 1.92].map((x) => (
+        <mesh key={x} position={[x, 0.28, 1.33]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.145, 0.145, 0.17, 12]} />
+          <meshStandardMaterial color={x === 1.92 ? "#ec9058" : "#141221"} />
+        </mesh>
+      ))}
+      <Block
+        at={[0.22, 0.28, 1.28]}
+        size={[1.63, 0.34, 0.04]}
+        color="#11172c"
+      />
+      {[0, 1].map((row) => (
+        <group key={row} position={[-0.43, 0.2 + row * 0.16, 1.31]}>
+          {Array.from({ length: 8 }, (_, i) => (
+            <mesh key={i} position={[i * 0.18, 0, 0]}>
+              <boxGeometry args={[0.13, 0.085, 0.015]} />
+              <meshBasicMaterial
+                color={
+                  i < (playing ? 7 - row : 2 - row)
+                    ? i > 4
+                      ? "#ffa656"
+                      : "#8affc3"
+                    : "#2b454c"
+                }
+              />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </>
+  );
+}
+
+function Deck() {
+  return (
+    <>
+      <Block
+        at={[0, 0.145, 0]}
+        size={[3.05, 0.27, 2.02]}
+        radius={0.08}
+        color="#524e4b"
+      />
+      <Block
+        at={[0, 0.33, 0]}
+        size={[3.43, 0.34, 2.34]}
+        radius={0.1}
+        color={trim}
+      />
+      <Block at={[0, 0.5, 0]} size={[3.42, 0.12, 2.31]} color={dark} />
+      <Block at={[0, 0.735, 0]} size={[3.48, 0.4, 2.39]} radius={0.09} />
+      <Block at={[0, 0.927, -0.23]} size={[2.62, 0.064, 0.76]} color={trim} />
+      <Block
+        at={[0, 0.957, -0.23]}
+        size={[2.26, 0.035, 0.39]}
+        color="#252127"
+      />
+      <Block
+        at={[0, 0.979, -0.23]}
+        size={[2.12, 0.023, 0.247]}
+        color="#0d0c12"
+      />
+      <Block at={[-1.05, 0.94, 0.69]} size={[0.89, 0.04, 0.53]} color={dark} />
+      <Block at={[-1.05, 1.01, 0.69]} size={[0.78, 0.16, 0.43]} color={red} />
+      <Block
+        at={[-0.33, 0.975, 0.69]}
+        size={[0.36, 0.12, 0.43]}
+        color="#898481"
+      />
+      {Array.from({ length: 10 }, (_, i) => (
+        <Block
+          key={i}
+          at={[0.48 + i * 0.105, 0.936, 0.71]}
+          size={[0.052, 0.01, 0.53]}
+          color="#6b6259"
+          radius={0.004}
+        />
+      ))}
+      {[-1, 1].map((i) => (
+        <Block
+          key={i}
+          at={[i * 0.52, 0.73, 1.194]}
+          size={[0.67, 0.191, 0.065]}
+          color={dark}
+        />
+      ))}
+      <Block
+        at={[-1.38, 0.73, 1.196]}
+        size={[0.12, 0.065, 0.024]}
+        color={red}
+      />
+    </>
+  );
+}
+
+function Cartridge({ index }: { index: number }) {
+  const art = useLoader(TextureLoader, sticker(index));
+  return (
+    <>
+      <Block
+        at={[0, 0, 0]}
+        size={[1.94, 1.8, 0.249]}
+        radius={0.07}
+        color={dark}
+      />
+      <Block at={[0, 0.736, 0]} size={[2.03, 0.27, 0.29]} color="#48454a" />
+      {[-1, 0, 1].map((i) => (
+        <Block
+          key={i}
+          at={[0, 0.736 + i * 0.067, 0.143]}
+          size={[1.97, 0.026, 0.015]}
+          radius={0.005}
+          color="#1f1d24"
+        />
+      ))}
+      <Block
+        at={[0, -0.03, 0.124]}
+        size={[1.774, 1.09, 0.021]}
+        radius={0.01}
+        color="#19181c"
+      />
+      <mesh position={[0, -0.03, 0.14]}>
+        <planeGeometry args={[1.68, 0.97]} />
+        <meshBasicMaterial
+          map={art}
+          map-colorSpace={SRGBColorSpace}
+          toneMapped={false}
+        />
+      </mesh>
+      <mesh position={[0, -0.734, 0.13]} rotation={[0, 0, Math.PI]}>
+        <circleGeometry args={[0.082, 3, Math.PI / 2]} />
+        <meshBasicMaterial color="#bcb8af" />
+      </mesh>
+    </>
+  );
+}
+
+const smooth = (x: number, a: number, b: number) =>
+  MathUtils.smoothstep(x, a, b);
+const monitorScale = 1.05;
+const { lerp } = MathUtils;
+
+function Hardware({
+  layout,
+  studio,
+  index,
+  hover,
+  font,
+  inserted,
+  onDock,
+  onRest,
+  onZoom,
+  onReady,
+}: Props) {
+  const carts = useRef<(Group | null)[]>([]);
+  const deckScale = layout.compact ? 0.71 : 0.81;
+  const lift = useRef(projects.map(() => 0));
+  const progress = useRef(0);
+  const presented = useRef(false);
+  const wake = useThree((state) => state.invalidate);
+  const reduced = useMemo(
+    () => window.matchMedia("(prefers-reduced-motion: reduce)"),
+    [],
+  );
+  useEffect(() => {
+    wake();
+    const resume = () => wake();
+    reduced.addEventListener("change", resume);
+    return () => reduced.removeEventListener("change", resume);
+  }, [inserted, layout, hover, studio, wake, reduced]);
+
+  useFrame(({ camera, size, invalidate }, delta) => {
+    if (!presented.current) {
+      presented.current = true;
+      onReady(true);
+    }
+    const cam = camera as OrthographicCamera;
+    const prev = progress.current;
+    const still = reduced.matches;
+    const dt = Math.min(delta, 0.09);
+    const t = (progress.current = still
+      ? Number(inserted)
+      : MathUtils.clamp(prev + (inserted ? dt : -dt) / 2.28, 0, 1));
+    const zoom = smooth(t, 0.54, 1);
+    if (t !== prev) onZoom(zoom);
+    let moving = t > 0 && t < 1;
+
+    const { deck, monitor, azimuth, pitch } = layout;
+    layout.places.forEach(({ at: [x, y, z], yaw, tilt, scale, shelf }, i) => {
+      const cart = carts.current[i];
+      if (!cart) return;
+      const amount = i === index ? t : 0;
+      const target = (inserted && index === i) || hover === i ? 1 : 0;
+      let h = still ? target : MathUtils.damp(lift.current[i], target, 17, dt);
+      if (Math.abs(h - target) < 0.002) h = target;
+      lift.current[i] = h;
+      if (h !== target) moving = true;
+      const travel = smooth(amount, 0, 0.34);
+      const drop = smooth(amount, 0.34, 0.49);
+      const focus = h * (1 - travel);
+      const arch = Math.sin(travel * Math.PI);
+      // Pull the shelf copy clear of the books before lowering it.
+      const height = lerp(3.16, 1.085, drop) * deckScale;
+      cart.position.set(
+        lerp(x, deck[0], travel) - (shelf ? 0.7 * focus + 0.64 * arch : 0),
+        lerp(y, height, travel) +
+          (shelf ? 0.07 * focus + 0.24 * arch : 0.47 * focus + 1.33 * arch),
+        lerp(z, deck[2] - 0.23 * deckScale, travel) + 0.29 * arch,
+      );
+      cart.rotation.set(
+        lerp(tilt, -pitch, h) * (1 - travel),
+        lerp(yaw, -azimuth, h) * (1 - travel),
+        0,
+        "YXZ",
+      );
+      cart.scale.setScalar(lerp(scale, deckScale, travel) + 0.12 * focus);
+    });
+    const orbit = smooth(t, 0.4, 0.88);
+    const x = layout.offset / Math.cos(azimuth);
+    const look = new Vector3(
+      x,
+      (layout.center - x * Math.sin(azimuth) * Math.sin(pitch)) /
+        Math.cos(pitch),
+      0,
+    );
+    look.lerp(
+      new Vector3(
+        monitor[0],
+        monitor[1] + 2.35 * monitorScale,
+        monitor[2] + 1.2 * monitorScale,
+      ),
+      orbit,
+    );
+    cam.rotation.set(-pitch * (1 - orbit), -azimuth * (1 - orbit), 0, "YXZ");
+    cam.position.set(0, 0, 32).applyQuaternion(cam.quaternion).add(look);
+    const close = Math.max(size.width / 4.57, size.height / 2.62);
+    cam.zoom = layout.unit * Math.pow(close / layout.unit, zoom);
+    cam.updateProjectionMatrix();
+    if (t === 1 && prev < 1) onDock();
+    if (t === 0 && prev > 0) onRest();
+    if (moving) invalidate();
+  });
+  return (
+    <>
+      <hemisphereLight
+        args={[
+          studio.night ? "#7897ff" : "#afccff",
+          "#8a668a",
+          studio.night ? 1 : 1.46,
+        ]}
+      />
+      <directionalLight
+        position={[-6, 10, -3]}
+        color={studio.night ? "#92baff" : "#ffba84"}
+        intensity={studio.night ? 1.2 : 2.48}
+        castShadow
+        shadow-mapSize={[1024, 1024]}
+        shadow-camera-left={-12}
+        shadow-camera-right={12}
+        shadow-camera-top={12}
+        shadow-camera-bottom={-12}
+        shadow-bias={-0.00024}
+        shadow-normalBias={0.018}
+      />
+      <pointLight
+        position={[-0.8, 2.71, 1.28]}
+        color="#66eaff"
+        intensity={studio.night ? 13 : 7}
+        distance={6}
+      />
+      <Room layout={layout} studio={studio} />
+      <group position={[layout.monitor[0], 0, layout.monitor[2]]}>
+        <AudioRack playing={studio.playing} />
+      </group>
+      <group position={layout.monitor} scale={monitorScale}>
+        <Monitor font={font} active={inserted ? index : hover} />
+      </group>
+      <group position={layout.deck} scale={deckScale}>
+        <Deck />
+      </group>
+      {projects.map((item, i) => (
+        <group
+          key={item.name}
+          ref={(el) => {
+            carts.current[i] = el;
+          }}
+        >
+          <Cartridge index={i} />
+        </group>
+      ))}
+    </>
+  );
+}
+
+export default function Scene(props: Props) {
+  return (
+    <Canvas
+      orthographic
+      shadows="basic"
+      camera={{ position: [0, 0, 32], near: 0.1, far: 80 }}
+      frameloop="demand"
+      dpr={1}
+      gl={{ antialias: false, alpha: false }}
+      flat
+    >
+      <Suspense fallback={null}>
+        <Hardware {...props} />
+        <Pixels />
+      </Suspense>
+    </Canvas>
+  );
+}
