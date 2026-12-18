@@ -1,16 +1,32 @@
 "use client";
 
-import { ArrowUpRight, Eject, Volume2, VolumeX } from "lucide-react";
-import dynamic from "next/dynamic";
+import {
+  ArrowUpRight,
+  Eject,
+  Pause,
+  Play,
+  SkipBack,
+  SkipForward,
+  SlidersHorizontal,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
+import { StudioLoader } from "../scene-loader";
+import Scene from "./scene";
 import Image from "next/image";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { projects, sticker } from "./projects";
 import type { Track } from "@/lib/music";
-import { arrangement, cartTarget, target, keyTarget } from "./placement";
+import {
+  arrangement,
+  cartTarget,
+  target,
+  keyTarget,
+  discPosition,
+} from "./placement";
 import styles from "./console.module.css";
 
-const posterLabel = "Visit Scryptic";
-const Scene = dynamic(() => import("./scene"), { ssr: false });
 type Stage = "idle" | "loading" | "playing" | "ejecting";
 
 function Screen({ index, eject }: { index: number; eject: () => void }) {
@@ -85,13 +101,27 @@ export function Console({
   tracks: Track[];
 }) {
   const [night, setNight] = useState(false);
-  const [hint, setHint] = useState("");
+  const [gear, setGear] = useState<{ name: string; label: string } | null>(
+    null,
+  );
+  function highlight(element: HTMLElement) {
+    setGear({
+      name: element.dataset.object ?? "",
+      label: element.ariaLabel ?? "",
+    });
+  }
   const [light, setLight] = useState(true);
   const [note, setNote] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [track, setTrack] = useState(0);
+  const [track, setTrack] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const player = useRef<HTMLAudioElement>(null);
+  const rack = useRef<HTMLButtonElement>(null);
+  const controls = useRef<HTMLDialogElement>(null);
+  function openPlayer() {
+    setGear(null);
+    controls.current?.showModal();
+  }
   const release = useRef<number | undefined>(undefined);
 
   const [index, select] = useState(0);
@@ -113,15 +143,7 @@ export function Console({
     });
     observer.observe(machine.current!);
     let active = true;
-    // The studio and the Creative section share a page. Starting either
-    // player should silence the other one.
     const media = player.current!;
-    function onPlay(event: Event) {
-      if (event.target === media)
-        document.querySelector<HTMLAudioElement>("#music audio")?.pause();
-      else if (event.target instanceof HTMLAudioElement) media.pause();
-    }
-    document.addEventListener("play", onPlay, true);
     document.fonts
       .load("16px " + pixelFont.split(",")[0])
       .catch(() => undefined)
@@ -130,7 +152,6 @@ export function Console({
       });
     return () => {
       active = false;
-      document.removeEventListener("play", onPlay, true);
       media.pause();
       observer.disconnect();
       window.clearTimeout(release.current);
@@ -138,22 +159,30 @@ export function Console({
     };
   }, [pixelFont]);
 
-  function music(step = 0) {
+  function ejectDisc() {
+    player.current?.pause();
+    player.current?.removeAttribute("src");
+    player.current?.load();
+    controls.current?.close();
+    setGear(null);
+    setTrack(null);
+    setFailed(false);
+  }
+
+  function music(step = 0, disc?: number) {
     const media = player.current;
     if (!media || !tracks.length) return;
-    if (!step && !media.paused) {
+    if (disc === undefined && !step && !media.paused) {
       media.pause();
-      setHint("");
       return;
     }
-    setHint("");
-    const next = (track + step + tracks.length) % tracks.length;
+    const next = disc ?? ((track ?? 0) + step + tracks.length) % tracks.length;
     if (!sound) {
       setSound(true);
       media.muted = false;
     }
     setFailed(false);
-    if (!media.src || step) media.src = tracks[next].src;
+    if (!media.src || next !== track) media.src = tracks[next].src;
     setTrack(next);
     void media.play().catch((error) => {
       if (error.name !== "AbortError") setFailed(true);
@@ -244,7 +273,7 @@ export function Console({
 
   function toggle(next = index) {
     if (!busy) {
-      setHint("");
+      setGear(null);
       select(next);
       setHover(null);
     }
@@ -269,10 +298,30 @@ export function Console({
 
   return (
     <div className={styles.room} data-busy={busy}>
+      {!ready && <StudioLoader />}
       <div className={styles.header} inert={busy}>
-        <span style={{ fontFamily: pixelFont }}>
-          {ready ? "Pick a cartridge" : "Loading studio…"}
-        </span>
+        {ready && track !== null ? (
+          <button
+            className={styles.nowPlaying}
+            aria-label="Open music controls"
+            aria-haspopup="dialog"
+            data-object="player"
+            onPointerEnter={(event) => {
+              if (event.pointerType !== "touch") highlight(event.currentTarget);
+            }}
+            onPointerLeave={() => setGear(null)}
+            onClick={openPlayer}
+          >
+            {playing ? <Play size={14} /> : <Pause size={14} />}
+            <span style={{ fontFamily: pixelFont }}>{tracks[track].title}</span>
+            <SlidersHorizontal size={16} />
+          </button>
+        ) : (
+          <span style={{ fontFamily: pixelFont }}>
+            {ready &&
+              (tracks.length ? "Pick a cartridge or CD" : "Pick a cartridge")}
+          </span>
+        )}
         <button
           aria-label="Sound"
           aria-pressed={sound}
@@ -300,7 +349,9 @@ export function Console({
                   light,
                   playing,
                   note,
-                  posterActive: hint === posterLabel,
+                  highlight: gear?.name ?? null,
+                  track,
+                  tracks,
                 }}
                 layout={layout}
                 hover={hover}
@@ -363,16 +414,16 @@ export function Console({
               className={styles.gear}
               onPointerOver={(e) => {
                 if (e.pointerType !== "touch")
-                  setHint((e.target as HTMLElement).ariaLabel ?? "");
+                  highlight(e.target as HTMLElement);
               }}
-              onPointerOut={() => setHint("")}
+              onPointerOut={() => setGear(null)}
               onFocus={(e) => {
-                if (e.target.matches(":focus-visible"))
-                  setHint(e.target.ariaLabel ?? "");
+                if (e.target.matches(":focus-visible")) highlight(e.target);
               }}
-              onBlur={() => setHint("")}
+              onBlur={() => setGear(null)}
             >
               <button
+                data-object="window"
                 aria-label={night ? "Sunset" : "Night sky"}
                 style={target(
                   layout,
@@ -381,49 +432,64 @@ export function Console({
                   layout.compact ? 2.3 : 2.7,
                   -0.25,
                 )}
-                onClick={() => setNight(!night)}
+                onClick={() => {
+                  setNight(!night);
+                  setGear(null);
+                }}
               />
               <a
                 href="https://www.scryptic.co.uk"
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label={posterLabel}
+                data-object="poster"
+                aria-label="Visit Scryptic"
                 style={target(layout, layout.poster, 1.88, 2.19, -0.27)}
               />
               <button
+                data-object="lamp"
                 aria-label="Desk lamp"
                 aria-pressed={light}
                 onClick={() => setLight(!light)}
                 style={target(layout, layout.lamp, 1.7, 1.92)}
               />
+              {tracks.map((song, i) =>
+                track === i ? null : (
+                  <button
+                    key={song.src}
+                    data-object={`disc-${i}`}
+                    aria-label={"Play CD: " + song.title}
+                    style={target(layout, discPosition(layout, i), 1.67, 1.02)}
+                    onClick={(e) => {
+                      if (e.currentTarget.matches(":focus-visible"))
+                        rack.current?.focus({ preventScroll: true });
+                      else setGear(null);
+                      music(0, i);
+                    }}
+                  />
+                ),
+              )}
               {!!tracks.length && (
-                <>
-                  <button
-                    aria-label={playing ? "Pause music" : "Play music"}
-                    onClick={() => music()}
-                    style={target(layout, layout.speaker, 1.6, 2.24)}
-                  />
-                  <button
-                    aria-label="Next track"
-                    onClick={() => music(1)}
-                    style={target(
-                      layout,
-                      layout.mixer,
-                      layout.compact ? 1.85 : 2.79,
-                      layout.compact ? 1.06 : 1.39,
-                      -0.12,
-                    )}
-                  />
-                  <button
-                    aria-label="Previous track"
-                    onClick={() => music(-1)}
-                    style={target(layout, layout.headphones, 2.18, 1.35)}
-                  />
-                </>
+                <button
+                  ref={rack}
+                  data-object="player"
+                  aria-label="CD player"
+                  aria-haspopup="dialog"
+                  onClick={openPlayer}
+                  style={target(
+                    layout,
+                    [layout.monitor[0], layout.drive[1], layout.drive[2]],
+                    4.85 * Math.cos(layout.azimuth),
+                    0.7,
+                    -Math.atan(
+                      Math.tan(layout.azimuth) * Math.sin(layout.pitch),
+                    ),
+                  )}
+                />
               )}
               {["C", "D", "E", "F", "G", "A", "B", "High C"].map((name, i) => (
                 <button
                   key={name}
+                  data-object={`key-${i}`}
                   aria-label={"Play " + name}
                   onClick={() => playKey(i)}
                   style={keyTarget(layout, i)}
@@ -433,16 +499,79 @@ export function Console({
             <output className={styles.status}>
               {hover !== null
                 ? projects[hover].name
-                : hint ||
-                  (failed
-                    ? "Audio unavailable"
-                    : playing
-                      ? "♫  " + tracks[track].title
-                      : "")}
+                : failed
+                  ? "Audio unavailable"
+                  : gear?.label}
             </output>
           </>
         )}
       </div>
+      <dialog
+        ref={controls}
+        aria-label="CD player"
+        className={styles.player}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) controls.current?.close();
+        }}
+      >
+        <div className={styles.faceplate}>
+          <div className={styles.brand}>
+            <strong style={{ fontFamily: pixelFont }}>Eutonix</strong>
+            <span>CD Player</span>
+            <button
+              aria-label="Close player"
+              onClick={() => controls.current?.close()}
+            >
+              <X size={20} />
+            </button>
+          </div>
+          <div className={styles.slot} data-loaded={track !== null} />
+          <div className={styles.readout} aria-live="polite">
+            <small>
+              {track === null
+                ? "No disc"
+                : `Track ${String(track + 1).padStart(2, "0")} / ${String(tracks.length).padStart(2, "0")} · ${playing ? "Playing" : "Paused"}`}
+            </small>
+            <strong style={{ fontFamily: pixelFont }}>
+              {failed
+                ? "Audio unavailable"
+                : track === null
+                  ? "Pick a CD on the desk"
+                  : tracks[track].title}
+            </strong>
+          </div>
+          <div className={styles.transport}>
+            <button
+              disabled={track === null}
+              aria-label="Previous track"
+              onClick={() => music(-1)}
+            >
+              <SkipBack /> Previous
+            </button>
+            <button
+              disabled={track === null}
+              aria-label={playing ? "Pause music" : "Play music"}
+              onClick={() => music()}
+            >
+              {playing ? <Pause /> : <Play />} {playing ? "Pause" : "Play"}
+            </button>
+            <button
+              disabled={track === null}
+              aria-label="Next track"
+              onClick={() => music(1)}
+            >
+              <SkipForward /> Next
+            </button>
+            <button
+              disabled={track === null}
+              aria-label="Eject CD"
+              onClick={ejectDisc}
+            >
+              <Eject /> Eject
+            </button>
+          </div>
+        </div>
+      </dialog>
       {stage === "playing" && <Screen index={index} eject={() => toggle()} />}
     </div>
   );

@@ -10,7 +10,7 @@ import { SaasCards } from "@/components/saas-cards";
 import { ServiceCards } from "@/components/service-cards";
 import { SiteNav } from "@/components/site-nav";
 import { SocialLinks } from "@/components/social-links";
-import { DisplayControls } from "@/components/view-mode";
+import { DisplayControls, StaticOnly, WorkLink } from "@/components/view-mode";
 import { getTracks } from "@/lib/music";
 import type { SectionId } from "@/lib/sections";
 
@@ -81,16 +81,13 @@ export default function Home() {
 
                 <SocialLinks className="mt-8 justify-center md:justify-start" />
 
-                <a
-                  href="#services"
-                  className="group mt-8 inline-flex h-12 items-center gap-2 rounded-[0.25rem] bg-primary px-6 text-base font-medium text-primary-foreground transition hover:bg-primary/80 focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-                >
+                <WorkLink className="group mt-8 inline-flex h-12 items-center gap-2 rounded-[0.25rem] bg-primary px-6 text-base font-medium text-primary-foreground transition hover:bg-primary/80 focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none">
                   View my work
                   <ArrowRight
                     aria-hidden="true"
                     className="size-4 transition-transform group-hover:translate-x-0.5"
                   />
-                </a>
+                </WorkLink>
               </div>
             </div>
           </section>
@@ -99,9 +96,11 @@ export default function Home() {
             <GitHubActivity />
           </Section>
 
-          <Section id="services" title="Professional services">
-            <ServiceCards />
-          </Section>
+          <StaticOnly>
+            <Section id="services" title="Professional services">
+              <ServiceCards />
+            </Section>
+          </StaticOnly>
 
           <Section id="projects" title="SaaS projects">
             <SaasCards tracks={tracks} />
@@ -111,8 +110,10 @@ export default function Home() {
             <Subheading>Videos</Subheading>
             <CreativeCards />
 
-            <Subheading className="mt-12">Music</Subheading>
-            <MusicPlayer tracks={tracks} />
+            <StaticOnly>
+              <Subheading className="mt-12">Music</Subheading>
+              <MusicPlayer tracks={tracks} />
+            </StaticOnly>
           </Section>
 
           <Section id="goals" title="Goals">

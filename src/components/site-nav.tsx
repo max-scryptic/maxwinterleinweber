@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { use3D } from "./view-mode";
 import { SECTIONS, type SectionId } from "@/lib/sections";
 
 /*
@@ -11,6 +12,7 @@ import { SECTIONS, type SectionId } from "@/lib/sections";
  * once it has taken the whole window.
  */
 const READING_LINE = 0.35;
+const studioSections = SECTIONS.filter((section) => section.id !== "services");
 
 /**
  * Which section is being read: the last one whose top has passed the reading
@@ -18,7 +20,7 @@ const READING_LINE = 0.35;
  * is doing, since a short final section may never reach the line at all and
  * would otherwise never be lit.
  */
-function useActiveSection() {
+function useActiveSection(sections: readonly (typeof SECTIONS)[number][]) {
   const [active, setActive] = useState<SectionId>(SECTIONS[0].id);
 
   useEffect(() => {
@@ -35,7 +37,7 @@ function useActiveSection() {
         document.documentElement.scrollHeight - 2;
 
       let current: SectionId = SECTIONS[0].id;
-      for (const section of SECTIONS) {
+      for (const section of sections) {
         const element = document.getElementById(section.id);
         if (element && element.getBoundingClientRect().top <= line) {
           current = section.id;
@@ -62,7 +64,7 @@ function useActiveSection() {
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
     };
-  }, []);
+  }, [sections]);
 
   return active;
 }
@@ -73,12 +75,13 @@ function useActiveSection() {
  * labels stay in one column and only the dot comes and goes.
  */
 export function SiteNav() {
-  const active = useActiveSection();
+  const sections = use3D() ? studioSections : SECTIONS;
+  const active = useActiveSection(sections);
 
   return (
     <nav aria-label="Sections">
       <ul className="space-y-1">
-        {SECTIONS.map((section) => {
+        {sections.map((section) => {
           const current = section.id === active;
 
           return (

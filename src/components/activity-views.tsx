@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { SceneLoader } from "./scene-loader";
 import { use3D } from "./view-mode";
 import type { Day } from "@/lib/github";
 import styles from "./activity.module.css";
@@ -109,6 +110,9 @@ export function ActivityViews({
         </p>
       )}
       <div ref={stage} className="relative [container-type:inline-size]">
+        {phase === "loading" && (
+          <SceneLoader label="Loading activity…" className="bg-background/85" />
+        )}
         <div ref={calendar} inert={mounted} aria-hidden={mounted}>
           {children}
         </div>

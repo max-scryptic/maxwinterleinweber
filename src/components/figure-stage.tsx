@@ -158,6 +158,7 @@ function progress(phase: Phase, age: number) {
 }
 
 function Model({
+  onReady,
   url,
   shift,
   rise,
@@ -166,6 +167,7 @@ function Model({
   phase,
   still,
 }: {
+  onReady?: (url: string) => void;
   url: string;
   shift: number;
   rise: number;
@@ -331,6 +333,7 @@ function Model({
     const now = state.clock.elapsedTime;
     if (!phaseStarted.current || phaseStarted.current.phase !== phase) {
       phaseStarted.current = { phase, at: now };
+      onReady?.(url);
     }
 
     const phaseAge = now - phaseStarted.current.at;
@@ -376,10 +379,12 @@ function Model({
  * the prop has changed the only record of what was showing is here.
  */
 function Stage({
+  onReady,
   version,
   pose,
   still,
 }: {
+  onReady: (url: string) => void;
   version: VersionId;
   pose: PoseId;
   still: boolean;
@@ -477,6 +482,7 @@ function Stage({
 
       <Suspense key={arriving.id} fallback={null}>
         <Model
+          onReady={onReady}
           url={arriving.url}
           shift={arriving.shift}
           rise={arriving.rise}
@@ -696,12 +702,14 @@ function Overhead() {
 }
 
 export default function FigureRig({
+  onReady,
   version,
   pose,
   view,
   fitId,
   still,
 }: {
+  onReady: (url: string) => void;
   version: VersionId;
   pose: PoseId;
   view: ViewId;
@@ -722,7 +730,7 @@ export default function FigureRig({
       <directionalLight position={[0, 3, -5]} intensity={1.4} color="#cbb6ff" />
       <Overhead />
 
-      <Stage version={version} pose={pose} still={still} />
+      <Stage onReady={onReady} version={version} pose={pose} still={still} />
       <Controls view={view} fitId={fitId} span={poseOf(pose).span ?? 0} />
     </>
   );

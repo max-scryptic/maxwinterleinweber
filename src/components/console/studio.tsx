@@ -1,4 +1,5 @@
 import { CatmullRomCurve3, Vector3 } from "three";
+import type { Track } from "@/lib/music";
 import { Block } from "./shapes";
 import type { Layout, Point } from "./placement";
 
@@ -14,7 +15,9 @@ export function Cord({ points }: { points: Point[] }) {
 
 export type StudioState = {
   night: boolean;
-  posterActive: boolean;
+  highlight: string | null;
+  tracks: Track[];
+  track: number | null;
   light: boolean;
   playing: boolean;
   note: number | null;
@@ -59,7 +62,11 @@ function Piano({ note }: { note: number | null }) {
     <>
       <Block at={[0, -0.06, 0]} size={[3.79, 0.34, 1.69]} color={charcoal} />
       {Array.from({ length: 8 }, (_, i) => (
-        <group key={i} position={[(i - 3.5) * 0.44, 0.17, 0.18]}>
+        <group
+          name={`key-${i}`}
+          key={i}
+          position={[(i - 3.5) * 0.44, 0.17, 0.18]}
+        >
           <Block
             at={[0, note === i ? -0.06 : 0, 0]}
             size={[0.41, 0.14, 1.21]}
@@ -227,7 +234,7 @@ export function AudioGear({
 }) {
   return (
     <>
-      <group position={l.lamp}>
+      <group name="lamp" position={l.lamp}>
         <Light lit={studio.light} />
       </group>
       <group position={l.speaker} rotation={[0, -0.48, 0]}>

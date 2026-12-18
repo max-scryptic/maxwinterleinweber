@@ -1,7 +1,7 @@
 "use client";
 
 import { Box, Grid3X3 } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 
 import { ThemeToggle } from "./theme-toggle";
 
@@ -49,6 +49,24 @@ function useView() {
 
 export function use3D() {
   return useView() === "3d";
+}
+
+export function StaticOnly({ children }: { children: ReactNode }) {
+  return use3D() ? null : children;
+}
+
+export function WorkLink({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className: string;
+}) {
+  return (
+    <a className={className} href={use3D() ? "#projects" : "#services"}>
+      {children}
+    </a>
+  );
 }
 
 function choose(model: boolean) {
