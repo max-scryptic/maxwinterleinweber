@@ -1,3 +1,5 @@
+import type { Timeline } from "./city-layout";
+import type { TapeDrive } from "./tapes";
 import { CatmullRomCurve3, Vector3 } from "three";
 import type { Day } from "@/lib/github";
 import type { View } from "./views";
@@ -16,6 +18,8 @@ export function Cord({ points }: { points: Point[] }) {
 }
 
 export type StudioState = {
+  city: Timeline | null;
+  drive: TapeDrive;
   days: Day[];
   view: View;
   pan: number;

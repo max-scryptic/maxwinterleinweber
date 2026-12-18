@@ -17,8 +17,6 @@ export type StudioProps = {
   tracks: Track[];
   pixelFont: string;
   days: Day[];
-  activity: ReactNode;
-  videos: ReactNode;
 };
 
 // Keep the view switch accessible if a model download or WebGL setup fails.

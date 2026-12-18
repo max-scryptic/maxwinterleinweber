@@ -115,7 +115,7 @@ function Grand({ progress }: { progress: number }) {
 
 function Camera() {
   return (
-    <group position={tripodAt} name="videos">
+    <group position={tripodAt}>
       {[0, 2.094, 4.189].map((a) => (
         <group key={a} rotation={[0, a, 0]}>
           <group position={[0, 3.7, 1.15]} rotation={[-0.301, 0, 0]}>
@@ -129,68 +129,6 @@ function Camera() {
           </group>
         </group>
       ))}
-      <group position={[0, 8.52, 0]} rotation={[0, 0.85, 0]}>
-        <Block at={[0, -0.9, 0]} size={[1.18, 0.65, 1.46]} color={black} />
-        <Block
-          at={[0, 0, 0]}
-          size={[1.56, 1.46, 2.36]}
-          radius={0.16}
-          color="#423654"
-        />
-        <Block at={[0, 1.04, 0]} size={[0.34, 0.28, 2.1]} color={black} />
-        <Block at={[0, 0.81, 0.8]} size={[0.33, 0.32, 0.33]} color={black} />
-        <Block at={[-1.55, 0, -0.83]} size={[1.71, 1.29, 0.19]} color={black} />
-        <mesh position={[-1.55, 0, -0.72]}>
-          <boxGeometry args={[1.47, 1.05, 0.02]} />
-          <meshBasicMaterial color="#ffa176" />
-        </mesh>
-        <Block
-          at={[-1.55, -0.26, -0.69]}
-          size={[1.48, 0.54, 0.04]}
-          color="#766bc0"
-        />
-        <mesh position={[-0.81, 0.37, 0.57]}>
-          <boxGeometry args={[0.07, 0.2, 0.25]} />
-          <meshBasicMaterial color="#ff3823" />
-        </mesh>
-        <mesh position={[0, 0, 2.452]}>
-          <circleGeometry args={[0.53, 20]} />
-          <meshStandardMaterial color="#56609c" metalness={0.3} />
-        </mesh>
-        <mesh position={[0, 0, 2.46]}>
-          <circleGeometry args={[0.4, 20]} />
-          <meshBasicMaterial color="#191939" />
-        </mesh>
-        <mesh position={[-0.18, 0.24, 2.47]}>
-          <circleGeometry args={[0.09, 12]} />
-          <meshBasicMaterial color="#d9eaff" />
-        </mesh>
-        <mesh position={[-1.81, 0.13, -0.69]}>
-          <circleGeometry args={[0.18, 12]} />
-          <meshBasicMaterial color="#fff4a8" />
-        </mesh>
-        {[-0.5, -0.2, 0.1].map((z) => (
-          <Block
-            key={z}
-            at={[-0.79, 0.16, z]}
-            size={[0.08, 0.14, 0.15]}
-            color="#b6928e"
-          />
-        ))}
-        {[1.47, 1.88, 2.24].map((z, i) => (
-          <mesh
-            key={z}
-            position={[0, 0, z]}
-            rotation={[Math.PI / 2, 0, 0]}
-            castShadow
-          >
-            <cylinderGeometry
-              args={[i === 1 ? 0.61 : 0.73, i === 1 ? 0.61 : 0.73, 0.41, 16]}
-            />
-            <meshStandardMaterial color={i === 1 ? "#796479" : black} />
-          </mesh>
-        ))}
-      </group>
       <Cord
         points={[
           [0, 8, -0.58],
@@ -340,7 +278,7 @@ function Decor({ hideLamp }: { hideLamp: boolean }) {
           ))}
         </group>
       ))}
-      <group position={[-21, floor, 11.8]}>
+      <group position={[-24.5, floor, 11.8]}>
         <Block at={[0, 1.4, 0]} size={[3.8, 2.8, 3.85]} color="#7a4140" />
         {Array.from({ length: 9 }, (_, i) => (
           <Block

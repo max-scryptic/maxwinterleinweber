@@ -20,6 +20,9 @@ import { display } from "./display";
 import { sticker, projects } from "./projects";
 import { Block } from "./shapes";
 import { Discs } from "./discs";
+import { Camcorder } from "./camcorder";
+import { playbackShot } from "./tapes";
+import { City } from "./city";
 import { Pixels } from "./pixels";
 import type { StudioState } from "./studio";
 import { Room } from "./room";
@@ -327,6 +330,7 @@ function Hardware({
   const carts = useRef<(Group | null)[]>([]);
   const deckScale = layout.compact ? 0.71 : 0.81;
   const progress = useRef(0);
+  const tapeProgress = useRef(0);
   const wake = useThree((state) => state.invalidate);
   const reduced = useMemo(
     () => window.matchMedia("(prefers-reduced-motion: reduce)"),
@@ -394,7 +398,22 @@ function Hardware({
         : between(trip.start, goal, smooth(trip.time, 0, 1));
     if (trip.time < 1) invalidate();
     else if (travelling) onArrival(studio.view);
-    const pose = trip.current;
+    const { tape, settled } = studio.drive;
+    const before = tapeProgress.current;
+    const loading = tape && tape.phase !== "ejecting";
+    const time = (tapeProgress.current = !tape
+      ? 0
+      : still
+        ? Number(loading)
+        : MathUtils.clamp(before + (loading ? dt : -dt) / 1.95, 0, 1));
+    if (tape && time !== before) {
+      if (time === 1 || time === 0) settled(time === 1);
+      else invalidate();
+    }
+    const pose =
+      time > 0.66
+        ? between(trip.current, playbackShot(layout), smooth(time, 0.66, 1))
+        : trip.current;
     const look = new Vector3(...pose.focus);
     look.lerp(
       new Vector3(
@@ -422,7 +441,7 @@ function Hardware({
     if (moving) invalidate();
   });
   return (
-    <>
+    <group visible={!studio.city}>
       <hemisphereLight
         args={[
           studio.night ? "#7897ff" : "#afccff",
@@ -468,6 +487,7 @@ function Hardware({
         distance={20}
         color="#ff9e59"
       />
+      <Camcorder tape={studio.drive.tape} progress={tapeProgress} />
       <Room layout={layout} studio={studio} />
       <group name="player" position={[layout.monitor[0], 0, layout.monitor[2]]}>
         <AudioRack
@@ -499,7 +519,7 @@ function Hardware({
           <Cartridge index={i} />
         </group>
       ))}
-    </>
+    </group>
   );
 }
 
@@ -517,6 +537,9 @@ export default function Scene(props: Props) {
       <color attach="background" args={["#181426"]} />
       <Suspense fallback={null}>
         <Hardware {...props} />
+        {props.studio.city && (
+          <City clock={props.studio.city} night={props.studio.night} />
+        )}
         <Pixels
           onReady={props.onReady}
           highlight={

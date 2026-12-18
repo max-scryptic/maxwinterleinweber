@@ -10,10 +10,12 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Portrait } from "../portrait";
 import { SocialLinks } from "../social-links";
 import { Progress } from "../goals";
+import { channels } from "@/lib/channels";
+import { cassettes } from "./tapes";
 import type { Track } from "@/lib/music";
 import { discPosition, type Layout, type Point } from "./placement";
 import { projects } from "./projects";
@@ -89,7 +91,10 @@ export function PanHint({
   );
 }
 
-export type DeskSelection = { kind: "cartridge" | "cd"; index: number };
+export type DeskSelection = {
+  kind: "cartridge" | "cd" | "tape";
+  index: number;
+};
 
 export function Hotspots({
   layout,
@@ -97,6 +102,7 @@ export function Hotspots({
   tracks,
   track,
   insert,
+  videoView = false,
   go,
   highlight,
 }: {
@@ -105,10 +111,11 @@ export function Hotspots({
   tracks: Track[];
   track: number | null;
   insert: (selection: DeskSelection) => void;
+  videoView?: boolean;
   go: Navigate;
   highlight: (name: string | null) => void;
 }) {
-  const pose = shot("room", layout, pan);
+  const pose = shot(videoView ? "videos" : "room", layout, pan);
   function place(point: Point, width: number, height: number, angle = 0) {
     const [x, y] = project(pose, point);
     return {
@@ -156,7 +163,12 @@ export function Hotspots({
   ) {
     // Avoid invisible tab stops in the part of the room outside the viewport.
     if (style.left < 0 || style.left > layout.width) return null;
-    const name = selection.kind === "cd" ? "disc" : "cart";
+    const name =
+      selection.kind === "tape"
+        ? "tape"
+        : selection.kind === "cd"
+          ? "disc"
+          : "cart";
     const object = name + "-" + selection.index;
     return (
       <button
@@ -170,6 +182,19 @@ export function Hotspots({
       </button>
     );
   }
+  const tapes = cassettes.map(({ at }, index) =>
+    item(
+      { kind: "tape", index },
+      "Load " + channels[index].name,
+      place(at, 2.01, 1.48),
+    ),
+  );
+  if (videoView)
+    return (
+      <section aria-label="Choose a YouTube tape" className={styles.hotspots}>
+        {tapes}
+      </section>
+    );
   return (
     <div className={styles.hotspots}>
       {areas.map(([id, label, name, style]) => (
@@ -183,6 +208,7 @@ export function Hotspots({
           <span>{label}</span>
         </button>
       ))}
+      {tapes}
       {projects.map(({ name }, index) => {
         const { at, scale, shelf, yaw } = layout.places[index];
         const angle = -Math.atan(
@@ -251,34 +277,16 @@ function About() {
 
 export function Details({
   view,
-  activity,
-  videos,
   preview,
   scrub,
 }: {
   view: View;
-  activity: ReactNode;
-  videos: ReactNode;
   preview: number | null;
   scrub: (value: number | null) => void;
 }) {
   switch (view) {
     case "about":
       return <About />;
-    case "activity":
-      return (
-        <section className={styles.activity} data-theme="dark">
-          <h2>GitHub activity</h2>
-          {activity}
-        </section>
-      );
-    case "videos":
-      return (
-        <section className={styles.videos} data-theme="dark">
-          <h2>YouTube channels</h2>
-          {videos}
-        </section>
-      );
     case "piano":
       return (
         <section className={styles.savings} data-theme="dark">

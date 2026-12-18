@@ -1,51 +1,8 @@
 import { ArrowUpRight, Bitcoin, Gamepad2, Shuffle } from "lucide-react";
-import type { StaticImageData } from "next/image";
-import * as React from "react";
-
-import maxDontStack from "@/assets/creative/max-dont-stack.png";
-import maxWl from "@/assets/creative/max-wl.png";
-import scubaMax from "@/assets/creative/scuba-max.png";
 import { FadeImage } from "@/components/fade-image";
 import { YouTubeMark } from "@/components/marks";
 
-type Channel = {
-  /** The channel's name, as it is said rather than as it is typed. */
-  name: string;
-  handle: string;
-  href: string;
-  /** The channel's own profile picture, cropped square from inside its circle. */
-  avatar: StaticImageData;
-  /** What the channel is about, in a word, and a mark that says the same. */
-  topic: string;
-  topicIcon: React.ComponentType<React.ComponentProps<"svg">>;
-};
-
-const channels: Channel[] = [
-  {
-    name: "Max Don't Stack",
-    handle: "@MaxDontStack",
-    href: "https://www.youtube.com/@MaxDontStack",
-    avatar: maxDontStack,
-    topic: "Crypto",
-    topicIcon: Bitcoin,
-  },
-  {
-    name: "Max_WL",
-    handle: "@Max_WL",
-    href: "https://www.youtube.com/@Max_WL",
-    avatar: maxWl,
-    topic: "Random",
-    topicIcon: Shuffle,
-  },
-  {
-    name: "Scuba Max",
-    handle: "@Scuba_Max",
-    href: "https://www.youtube.com/@Scuba_Max",
-    avatar: scubaMax,
-    topic: "Gaming",
-    topicIcon: Gamepad2,
-  },
-];
+import { channels } from "@/lib/channels";
 
 // YouTube's own red, for the badge on each avatar.
 const youTubeRed = "#ff0000";
@@ -61,7 +18,10 @@ export function CreativeCards() {
   return (
     <ul className="grid gap-4 sm:grid-cols-3">
       {channels.map((channel) => {
-        const Topic = channel.topicIcon;
+        const Topic =
+          { Crypto: Bitcoin, Random: Shuffle, Gaming: Gamepad2 }[
+            channel.topic
+          ] ?? Shuffle;
 
         return (
           <li key={channel.href}>
