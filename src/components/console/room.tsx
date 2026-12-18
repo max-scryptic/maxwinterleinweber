@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { CanvasTexture, NearestFilter, SRGBColorSpace } from "three";
 import type { Layout } from "./placement";
-import { Block } from "./shapes";
+import { Block, Highlight } from "./shapes";
 import { AudioGear, Cord, type StudioState } from "./studio";
 
 const ink = "#101426";
@@ -132,7 +132,15 @@ function poster() {
   });
 }
 
-function Window({ layout, night }: { layout: Layout; night: boolean }) {
+function Window({
+  layout,
+  night,
+  posterActive,
+}: {
+  layout: Layout;
+  night: boolean;
+  posterActive: boolean;
+}) {
   const city = useMemo(() => skyline(night), [night]);
   const brand = useMemo(() => poster(), []);
   useEffect(() => () => city.dispose(), [city]);
@@ -176,6 +184,7 @@ function Window({ layout, night }: { layout: Layout; night: boolean }) {
           <planeGeometry args={[2.14, 2.75]} />
           <meshBasicMaterial map={brand} />
         </mesh>
+        {posterActive && <Highlight width={2.4} height={3.04} depth={0} />}
       </group>
     </>
   );
@@ -344,7 +353,11 @@ export function Room({
 }) {
   return (
     <>
-      <Window layout={layout} night={studio.night} />
+      <Window
+        layout={layout}
+        night={studio.night}
+        posterActive={studio.posterActive}
+      />
       <Desk layout={layout} />
       <Shelf layout={layout} />
       <AudioGear layout={layout} studio={studio} />

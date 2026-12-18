@@ -1,5 +1,8 @@
 "use client";
 
+import Image from "next/image";
+import grandPiano from "@/assets/goals/grand-piano.jpg";
+import { use3D } from "./view-mode";
 import { useState, type PointerEvent } from "react";
 import { GrandPiano, type PianoStatus } from "./piano/piano";
 
@@ -29,20 +32,43 @@ const short = (value: number) =>
   `${value < 0 ? "-" : ""}£${Math.abs(value) / 1000}${value === 0 ? "" : "k"}`;
 
 export function Goals() {
+  return (
+    <div className="max-w-xl">{use3D() ? <PianoGoal /> : <StaticGoal />}</div>
+  );
+}
+
+function StaticGoal() {
+  return (
+    <>
+      <Image
+        src={grandPiano}
+        alt="A black grand piano with its lid open, and a piano bench"
+        sizes="(min-width: 768px) 36rem, 100vw"
+        className="w-full rounded-[0.25rem] border border-border bg-white"
+        draggable={false}
+      />
+      <Progress preview={null} />
+    </>
+  );
+}
+
+function PianoGoal() {
   const [status, setStatus] = useState<PianoStatus>("loading");
   const [preview, setPreview] = useState<number | null>(null);
   // Outside a preview, always show the completed goal.
   const progress =
     preview === null ? 1 : preview / (preview < 0 ? -START : TARGET);
 
+  if (status === "unavailable") return <StaticGoal />;
+
   return (
-    <div className="max-w-xl">
+    <>
       <GrandPiano progress={progress} status={status} onStatus={setStatus} />
       <Progress
         preview={preview}
         scrub={status === "ready" ? setPreview : undefined}
       />
-    </div>
+    </>
   );
 }
 
@@ -168,7 +194,10 @@ function Progress({
         <div className="relative mt-2 h-4 text-muted-foreground normal-case tabular-nums">
           <span className="absolute left-0">{short(start)}</span>
           {start < 0 && (
-            <span className="absolute -translate-x-1/2" style={{ left: marker(0) }}>
+            <span
+              className="absolute -translate-x-1/2"
+              style={{ left: marker(0) }}
+            >
               £0
             </span>
           )}

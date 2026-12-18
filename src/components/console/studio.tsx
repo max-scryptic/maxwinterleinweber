@@ -14,6 +14,7 @@ export function Cord({ points }: { points: Point[] }) {
 
 export type StudioState = {
   night: boolean;
+  posterActive: boolean;
   light: boolean;
   playing: boolean;
   note: number | null;

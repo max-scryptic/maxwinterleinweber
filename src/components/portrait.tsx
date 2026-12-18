@@ -1,13 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
 
 import portrait from "@/assets/max.png";
 import { FadeImage } from "@/components/fade-image";
-import { PhotoModelSwitch, type Mode } from "@/components/photo-model-switch";
-import { ASPECT, OPENING, versionOf } from "@/lib/figure";
-import { warm } from "@/lib/warm";
+import { use3D } from "./view-mode";
+import { ASPECT } from "@/lib/figure";
 
 /*
  * WebGL, the three.js runtime and the sky itself only exist on the client, so
@@ -18,18 +16,6 @@ import { warm } from "@/lib/warm";
 const SpaceScene = dynamic(() => import("@/components/space-scene"), {
   ssr: false,
 });
-
-/*
- * Everything the model view needs, fetched on the way to the press rather than
- * on it: the scene's chunk, the figure's chunk with three.js inside it, and the
- * model the frame opens on. A pointer arriving on the switch is most of a
- * second of warning, which is about what the model needs.
- */
-function prefetch() {
-  void import("@/components/space-scene");
-  void import("@/components/figure-stage");
-  warm(versionOf(OPENING).url);
-}
 
 // How long the frame takes to change shape, and the photo to fade over the sky
 // or back. One duration for both, so the circle opening into the rectangle and
@@ -56,36 +42,8 @@ const FRAME_SKY = [
   "linear-gradient(170deg, #1b0f66 0%, #0d0648 45%, #030225 100%)",
 ].join(", ");
 
-/**
- * The portrait beside the introduction, and the switch that turns it into the
- * model view: the circle opens out into a small rectangle of sky with the 3D
- * scans of Max standing in it, and closes back to the photo.
- */
-export function PortraitSwitch() {
-  const [mode, setMode] = useState<Mode>("photo");
-  const model = mode === "model";
-
-  /*
-   * Whether the scene is on the page, which is not quite the same as whether it
-   * is being shown. It goes up the moment the model view is asked for, and
-   * comes down only once the photo has finished fading back over it, so the
-   * sky is still there to fade from. Coming down at all is the point: a canvas
-   * left mounted under the photo would hold a WebGL context and a render loop
-   * for something nobody can see.
-   */
-  const [scene, setScene] = useState(false);
-
-  useEffect(() => {
-    if (model) return;
-
-    const timer = setTimeout(() => setScene(false), SWAP_MS);
-    return () => clearTimeout(timer);
-  }, [model]);
-
-  function choose(next: Mode) {
-    setMode(next);
-    if (next === "model") setScene(true);
-  }
+export function Portrait() {
+  const model = use3D();
 
   return (
     <div className="flex flex-col items-center gap-4">
@@ -102,9 +60,7 @@ export function PortraitSwitch() {
           transitionDuration: `${SWAP_MS}ms`,
         }}
       >
-        {/* The sky underneath, so that the photo fading out reveals it rather
-            than the two crossing over a moment of nothing. */}
-        {scene ? (
+        {model ? (
           <div
             className="absolute inset-0 bg-[#0e0930]"
             style={{ backgroundImage: FRAME_SKY }}
@@ -120,7 +76,10 @@ export function PortraitSwitch() {
         <div
           aria-hidden={model}
           className={`absolute inset-0 transition-opacity ${model ? "pointer-events-none opacity-0" : "opacity-100"}`}
-          style={{ background: PHOTO_BACKDROP, transitionDuration: `${SWAP_MS}ms` }}
+          style={{
+            background: PHOTO_BACKDROP,
+            transitionDuration: `${SWAP_MS}ms`,
+          }}
         >
           <FadeImage
             src={portrait}
@@ -132,13 +91,6 @@ export function PortraitSwitch() {
           />
         </div>
       </div>
-
-      <PhotoModelSwitch
-        label="Portrait"
-        mode={mode}
-        choose={choose}
-        prefetch={prefetch}
-      />
     </div>
   );
 }
