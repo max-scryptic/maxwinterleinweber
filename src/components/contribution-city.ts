@@ -80,7 +80,6 @@ export function createCity(
   inspect: (index: number | null) => void,
   onPlayback: (state: { index: number; playing: boolean }) => void,
   onSettled: (open: boolean) => void,
-  onNight: (night: boolean) => void,
 ) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -89,6 +88,7 @@ export function createCity(
   });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   paintSky(sky);
+  const card = sky.closest("article")!;
   const grid = calendar.querySelector<HTMLElement>("[data-calendar-grid]")!;
   const controls = panel.querySelector<HTMLElement>("[data-playback]")!;
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
@@ -117,7 +117,6 @@ export function createCity(
   let target = 1;
   let transitioning = true;
   let previousTime = 0;
-  let night = false;
   let tileSize = 0.72;
   let playing = false;
   let lastFrame = 0;
@@ -150,7 +149,7 @@ export function createCity(
     ];
   }
 
-  const cityColors = palette(panel, uniforms.emptyLot.value);
+  const cityColors = palette(canvas, uniforms.emptyLot.value);
   const colors = cityColors.map(() => new THREE.Color());
   let gridColors: THREE.Color[];
 
@@ -325,11 +324,6 @@ export function createCity(
       uniforms.space.value = space;
       paint();
     }
-    const darkHeader = space >= 0.5;
-    if (night !== darkHeader) {
-      night = darkHeader;
-      onNight(night);
-    }
     fit();
     const height = THREE.MathUtils.lerp(
       calendar.offsetHeight,
@@ -337,7 +331,18 @@ export function createCity(
       grow,
     );
     stage.style.height = `${height}px`;
-    sky.style.opacity = String(space);
+    // Let the page show through before the stars emerge above the glow.
+    card.style.setProperty(
+      "--frame-opacity",
+      String(1 - THREE.MathUtils.smoothstep(progress, 0, 0.32)),
+    );
+    card.style.setProperty(
+      "--sky-opacity",
+      String(THREE.MathUtils.smoothstep(progress, 0.16, 0.68)),
+    );
+    sky.style.opacity = String(
+      THREE.MathUtils.smoothstep(progress, 0.32, 0.94),
+    );
     calendar.style.opacity = String(
       1 - THREE.MathUtils.smoothstep(progress, 0.055, 0.1),
     );
@@ -484,6 +489,8 @@ export function createCity(
   reset();
 
   function dispose() {
+    card.style.removeProperty("--frame-opacity");
+    card.style.removeProperty("--sky-opacity");
     stage.style.height = "";
     calendar.style.opacity = "";
     events.abort();

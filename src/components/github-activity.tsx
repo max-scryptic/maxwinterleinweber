@@ -1,5 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 
+import styles from "./activity.module.css";
 import { ActivityViews } from "./activity-views";
 import { GitHubMark } from "@/components/marks";
 import {
@@ -113,7 +114,9 @@ export async function GitHubActivity() {
   );
 
   return (
-    <article className="relative isolate overflow-hidden rounded-[0.25rem] border border-border bg-card px-6 py-6 sm:px-10 sm:py-8">
+    <article
+      className={`${styles.card} relative isolate rounded-[0.25rem] border border-transparent px-6 py-6 sm:px-10 sm:py-8`}
+    >
       {contributions ? (
         <ActivityViews
           days={contributions.days}

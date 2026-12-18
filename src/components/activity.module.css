@@ -1,0 +1,42 @@
+/* Keep the border's pixel in the layout while its paint fades away. */
+.card::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  pointer-events: none;
+  border: 1px solid var(--border);
+  border-radius: inherit;
+  background: var(--card);
+  opacity: var(--frame-opacity, 1);
+}
+
+/* Carry the stars past the old frame and taper them into the page. */
+.sky {
+  position: absolute;
+  inset: -1.5rem;
+  z-index: -1;
+  pointer-events: none;
+  opacity: var(--sky-opacity, 0);
+  mask-image: radial-gradient(
+    ellipse 50% 50%,
+    black 38%,
+    rgb(0 0 0 / 90%) 55%,
+    rgb(0 0 0 / 35%) 80%,
+    transparent 100%
+  );
+  background:
+    radial-gradient(ellipse 34% 27% at 18% 65%, #778fe7ba, transparent),
+    radial-gradient(ellipse 43% 28% at 43% 53%, #7463d6aa, transparent),
+    radial-gradient(ellipse 35% 26% at 71% 42%, #5578d8aa, transparent),
+    radial-gradient(ellipse 25% 19% at 88% 32%, #b596ef66, transparent),
+    var(--background);
+}
+
+:global([data-theme="dark"]) .sky {
+  background:
+    radial-gradient(ellipse 34% 26% at 18% 65%, #374994ac, transparent),
+    radial-gradient(ellipse 40% 23% at 43% 53%, #514cbd78, transparent),
+    radial-gradient(ellipse 29% 24% at 71% 42%, #445fb78c, transparent),
+    radial-gradient(ellipse 25% 19% at 88% 32%, #4a389a55, transparent), #050817;
+}
