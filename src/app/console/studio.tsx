@@ -1,0 +1,333 @@
+import { CatmullRomCurve3, Vector3 } from "three";
+import { Block } from "./shapes";
+import type { Layout, Point } from "./placement";
+
+export function Cord({ points }: { points: Point[] }) {
+  const curve = new CatmullRomCurve3(points.map((p) => new Vector3(...p)));
+  return (
+    <mesh castShadow>
+      <tubeGeometry args={[curve, 46, 0.048, 6, false]} />
+      <meshStandardMaterial color="#13152b" />
+    </mesh>
+  );
+}
+
+export type StudioState = {
+  night: boolean;
+  light: boolean;
+  playing: boolean;
+  note: number | null;
+};
+const charcoal = "#222439";
+
+function Speaker({ playing }: { playing: boolean }) {
+  return (
+    <>
+      <Block
+        at={[0, 0, 0]}
+        size={[1.59, 2.53, 1.44]}
+        color="#342535"
+        radius={0.09}
+      />
+      <Block at={[0, 0, 0.72]} size={[1.51, 2.41, 0.08]} color={charcoal} />
+      {[0.69, -0.36].map((y, i) => (
+        <group key={y} position={[0, y, 0.77]} scale={i ? 1 : 0.55}>
+          <mesh>
+            <torusGeometry args={[0.53, 0.071, 6, 32]} />
+            <meshStandardMaterial color="#101021" />
+          </mesh>
+          <mesh>
+            <circleGeometry args={[0.52, 32]} />
+            <meshStandardMaterial color={i ? "#edad54" : "#838699"} />
+          </mesh>
+          <mesh>
+            <sphereGeometry args={[0.225, 16, 8]} />
+            <meshStandardMaterial color="#181831" />
+          </mesh>
+        </group>
+      ))}
+      <mesh position={[0.53, -1.03, 0.79]}>
+        <boxGeometry args={[0.15, 0.08, 0.05]} />
+        <meshBasicMaterial color={playing ? "#53ffc6" : "#e54a42"} />
+      </mesh>
+    </>
+  );
+}
+function Piano({ note }: { note: number | null }) {
+  return (
+    <>
+      <Block at={[0, -0.06, 0]} size={[3.79, 0.34, 1.69]} color={charcoal} />
+      {Array.from({ length: 8 }, (_, i) => (
+        <group key={i} position={[(i - 3.5) * 0.44, 0.17, 0.18]}>
+          <Block
+            at={[0, note === i ? -0.06 : 0, 0]}
+            size={[0.41, 0.14, 1.21]}
+            radius={0.02}
+            color={note === i ? "#48ffdf" : "#fff5db"}
+          />
+          {![2, 6, 7].includes(i) && (
+            <Block
+              at={[0.22, 0.11, -0.26]}
+              size={[0.232, 0.156, 0.71]}
+              color="#121524"
+            />
+          )}
+        </group>
+      ))}
+      {[0, 1, 2, 3].map((i) => (
+        <Block
+          key={i}
+          at={[-1.58 + i * 0.29, 0.15, -0.62]}
+          size={[0.22, 0.1, 0.19]}
+          color={i === 1 ? "#f76654" : "#66657e"}
+        />
+      ))}
+      <mesh position={[0.86, 0.12, -0.61]}>
+        <boxGeometry args={[0.74, 0.03, 0.25]} />
+        <meshBasicMaterial color="#76d3dc" />
+      </mesh>
+    </>
+  );
+}
+function Mixer({ playing }: { playing: boolean }) {
+  return (
+    <>
+      <Block at={[0, -0.05, 0]} size={[2.85, 0.4, 2.09]} color="#373951" />
+      {Array.from({ length: 6 }, (_, i) => (
+        <group key={i} position={[-1.12 + i * 0.441, 0.17, 0]}>
+          <Block
+            at={[0, 0, 0.24]}
+            size={[0.091, 0.031, 0.92]}
+            color="#101325"
+            radius={0}
+          />
+          <Block
+            at={[0, 0.045, 0.04 + ((i * 3) % 5) * 0.13]}
+            size={[0.31, 0.125, 0.19]}
+            color="#e2dbcb"
+          />
+          <mesh position={[0, 0.083, -0.57]}>
+            <cylinderGeometry args={[0.124, 0.124, 0.19, 8]} />
+            <meshStandardMaterial color={i % 3 ? "#161933" : "#e55338"} />
+          </mesh>
+          <mesh position={[0, 0, -0.86]}>
+            <boxGeometry args={[0.31, 0.036, 0.097]} />
+            <meshBasicMaterial
+              color={
+                playing ? ["#7cffbd", "#fb9c40", "#f36a7a"][i % 3] : "#45879b"
+              }
+            />
+          </mesh>
+        </group>
+      ))}
+    </>
+  );
+}
+function Light({ lit }: { lit: boolean }) {
+  return (
+    <>
+      <mesh position={[0, -1.78, 0]} castShadow>
+        <cylinderGeometry args={[0.61, 0.69, 0.16, 18]} />
+        <meshStandardMaterial color="#253843" />
+      </mesh>
+      <Block at={[0, -0.72, 0]} size={[0.13, 2.1, 0.13]} color="#c68f64" />
+      <mesh position={[0, 0.22, 0]} castShadow>
+        <cylinderGeometry args={[0.54, 0.99, 1.19, 12]} />
+        <meshStandardMaterial
+          color="#db914a"
+          emissive={lit ? "#ff9b44" : "#000000"}
+        />
+      </mesh>
+      <mesh position={[0, -0.38, 0]}>
+        <cylinderGeometry args={[0.944, 0.92, 0.08, 16]} />
+        <meshBasicMaterial color={lit ? "#fff8bc" : "#935138"} />
+      </mesh>
+      {lit && (
+        <pointLight
+          position={[0, -0.56, 0.21]}
+          color="#ffab50"
+          intensity={10}
+          distance={6}
+        />
+      )}
+    </>
+  );
+}
+function Notes() {
+  return (
+    <>
+      <Block
+        at={[0, 0.02, 0]}
+        size={[2.49, 0.03, 2.41]}
+        color="#ffe7ac"
+        radius={0}
+      />
+      {Array.from({ length: 10 }, (_, i) => (
+        <Block
+          key={i}
+          at={[-0.19 + (i % 3) * 0.24, 0.04, -0.88 + 0.19 * i]}
+          size={[1.75 - (i % 4) * 0.26, 0.008, 0.032]}
+          color="#856a73"
+          radius={0}
+        />
+      ))}
+      <group rotation={[0, 0.68, 0]}>
+        <Block
+          at={[-0.27, 0.12, 0.4]}
+          size={[2.18, 0.104, 0.104]}
+          color="#ffbb56"
+        />
+        <Block
+          at={[-1.43, 0.12, 0.4]}
+          size={[0.24, 0.105, 0.105]}
+          color="#ed7357"
+        />
+      </group>
+    </>
+  );
+}
+function Headphones() {
+  return (
+    <>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.24, 0]} castShadow>
+        <torusGeometry args={[0.94, 0.137, 8, 28, Math.PI * 1.16]} />
+        <meshStandardMaterial color="#1e1f38" />
+      </mesh>
+      {[-1, 1].map((x) => (
+        <group
+          key={x}
+          position={[x * 0.86, 0.41, 0.39]}
+          rotation={[0, -x * 0.24, 0]}
+        >
+          <Block
+            at={[0, 0, 0]}
+            size={[0.53, 0.81, 1.17]}
+            radius={0.24}
+            color="#181932"
+          />
+          <Block
+            at={[x * 0.24, 0, 0]}
+            size={[0.18, 0.71, 0.86]}
+            radius={0.085}
+            color="#675875"
+          />
+        </group>
+      ))}
+    </>
+  );
+}
+
+export function AudioGear({
+  layout: l,
+  studio,
+}: {
+  layout: Layout;
+  studio: StudioState;
+}) {
+  return (
+    <>
+      <group position={l.lamp}>
+        <Light lit={studio.light} />
+      </group>
+      <group position={l.speaker} rotation={[0, -0.48, 0]}>
+        <Speaker playing={studio.playing} />
+      </group>
+      <group
+        position={l.mixer}
+        rotation={[0, -0.38, 0]}
+        scale={l.compact ? 0.68 : 1}
+      >
+        <Mixer playing={studio.playing} />
+      </group>
+      <group
+        position={l.keyboard}
+        rotation={[0, -0.12, 0]}
+        scale={l.compact ? 0.62 : 1}
+      >
+        <Piano note={studio.note} />
+      </group>
+      <group
+        position={l.compact ? [-4.79, 0, 5.3] : [-6.11, 0, 2.75]}
+        rotation={[0, 0.35, 0]}
+      >
+        <Notes />
+      </group>
+      <group
+        position={[l.headphones[0], 0, l.headphones[2]]}
+        rotation={[0, -0.75, 0]}
+      >
+        <Headphones />
+      </group>
+      <group position={l.compact ? [3.67, 0, 5.1] : [5.67, 0, 4.68]}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-0.27, 0.014, 0.25]}>
+          <ringGeometry args={[0.46, 0.51, 26]} />
+          <meshStandardMaterial color="#68383a" />
+        </mesh>
+        <mesh castShadow position={[0, 0.53, 0]}>
+          <cylinderGeometry args={[0.47, 0.39, 1.06, 16]} />
+          <meshStandardMaterial color="#f0cf9b" />
+        </mesh>
+        <mesh position={[0, 1.06, 0]}>
+          <cylinderGeometry args={[0.39, 0.4, 0.02, 16]} />
+          <meshStandardMaterial color="#311a2d" />
+        </mesh>
+        <mesh position={[0.48, 0.54, 0]}>
+          <torusGeometry args={[0.28, 0.076, 6, 18]} />
+          <meshStandardMaterial color="#f0cf9b" />
+        </mesh>
+      </group>
+      <Cord
+        points={[
+          [l.speaker[0], 0.43, -1.7],
+          [2.38, 0.075, -2.62],
+          [1.2, 0.075, -2.39],
+          [1.5, 0.075, -1.22],
+        ]}
+      />
+      <Cord
+        points={[
+          [-2.07, 0.07, 1.89],
+          [-2.96, 0.071, 1.39],
+          [-3.49, 0.06, 0.5],
+          [-2.91, 0.07, -0.7],
+        ]}
+      />
+      {l.compact && (
+        <Cord
+          points={[
+            [2.55, 0.19, 7.32],
+            [1.96, 0.058, 7.66],
+            [1.17, 0.067, 7.15],
+            [1.63, 0.071, 5.49],
+            [1.12, 0.076, 3.52],
+            [0.87, 0.12, 2.52],
+          ]}
+        />
+      )}
+      {!l.compact && (
+        <>
+          <Cord
+            points={[
+              [-3.52, 0.15, 5.52],
+              [-3.2, 0.05, 6.15],
+              [-2.07, 0.05, 6.17],
+              [-2.06, 0.06, 4.79],
+              [-2.55, 0.1, 3.12],
+            ]}
+          />
+          <Cord
+            points={[
+              [3.98, 0.071, 0.8],
+              [3.23, 0.08, 1.3],
+              [3.25, 0.076, 2.83],
+              [2.11, 0.092, 2.59],
+            ]}
+          />
+          <group position={[3.49, 0, 5.52]} rotation={[0, 0.19, 0]}>
+            <Notes />
+          </group>
+        </>
+      )}
+    </>
+  );
+}

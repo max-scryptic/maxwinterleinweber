@@ -1,0 +1,144 @@
+export type Point = [number, number, number];
+export type CartridgePose = {
+  at: Point;
+  yaw: number;
+  tilt: number;
+  scale: number;
+  shelf?: boolean;
+};
+
+// The positions stay put between visits, so an item can be found again.
+function loose(
+  x: number,
+  z: number,
+  yaw: number,
+  scale = 0.87,
+  base = 0,
+): CartridgePose {
+  return { at: [x, base + 0.154 * scale, z], yaw, tilt: -Math.PI / 2, scale };
+}
+
+export function arrangement(width: number, height: number) {
+  const compact = width / height < 1.12;
+  const azimuth = compact ? 0.39 : 0.55;
+  const pitch = compact ? 0.62 : 0.5;
+  const unit = compact
+    ? Math.min(width / 11.6, height / 12.9)
+    : Math.min(width / 16.4, height / 11.73);
+  const center = compact ? 0.94 : 1.13;
+  const offset = compact ? 0.26 : 0.08;
+  const monitor: Point = [-0.64, 0.57, -0.84];
+  const deck: Point = compact ? [0.34, 0, 2.55] : [1.05, 0, 2.6];
+  const shelfX = compact ? 4.48 : 6.62;
+  const shelfZ = compact ? 0.76 : 0.46;
+  const shelf: CartridgePose = {
+    at: [shelfX - 0.88, 3.33, shelfZ + 0.1],
+    yaw: -1.3,
+    tilt: -0.05,
+    scale: 0.84,
+    shelf: true,
+  };
+  const places: CartridgePose[] = compact
+    ? [
+        loose(-4.69, 1.88, -0.8),
+        shelf,
+        loose(-2.72, 4.49, 0.36, 0.88, 0.04),
+        loose(2.66, 3.62, -0.35),
+        loose(0.05, 6.45, -0.86),
+        loose(-4.6, 6.72, -0.46, 0.8),
+      ]
+    : [
+        loose(-4.79, 0.39, -0.9, 0.94),
+        shelf,
+        loose(-5.9, 4.78, 0.31, 0.94, 0.04),
+        loose(4.54, 2.53, -0.13, 0.92),
+        loose(-0.38, 5.71, -1.13, 0.95),
+        loose(3.43, 5.37, -0.63, 0.85, 0.055),
+      ];
+  const poster: Point = compact ? [2.77, 4.59, -3.47] : [4.91, 3.14, -3.47];
+  const speaker: Point = [compact ? 3.19 : 3.77, 1.27, -1.28];
+  const keyboard: Point = compact ? [-2.3, 0.15, 2.49] : [-2.42, 0.24, 2.53];
+  const mixer: Point = compact ? [2.46, 0.17, 1.02] : [4.89, 0.25, 0.05];
+  const lamp: Point = compact ? [-4.28, 1.86, -1.65] : [-4.52, 1.86, -1.72];
+  const headphones: Point = compact ? [2.51, 0.31, 6.68] : [-3.48, 0.31, 5.1];
+  const windowPane: Point = compact ? [-2.95, 5.37, -4.1] : [-4.49, 3.84, -4.1];
+  return {
+    windowPane,
+    headphones,
+    width,
+    height,
+    unit,
+    center,
+    offset,
+    azimuth,
+    pitch,
+    compact,
+    monitor,
+    deck,
+    places,
+    shelfX,
+    shelfZ,
+    poster,
+    speaker,
+    keyboard,
+    mixer,
+    lamp,
+  };
+}
+
+export type Layout = ReturnType<typeof arrangement>;
+
+// Project the object centres onto the same orthographic plane as the Three camera.
+export function target(
+  layout: Layout,
+  [x, y, z]: Point,
+  width: number,
+  height: number,
+  rotation = 0,
+) {
+  const { unit, azimuth, pitch, offset, center } = layout;
+  const right = Math.cos(azimuth) * x + Math.sin(azimuth) * z;
+  const up =
+    Math.cos(pitch) * y +
+    Math.sin(pitch) * (Math.sin(azimuth) * x - Math.cos(azimuth) * z);
+  return {
+    left: layout.width / 2 + (right - offset) * unit,
+    top: layout.height / 2 + (center - up) * unit,
+    width: Math.max(28, width * unit),
+    height: Math.max(28, height * unit),
+    transform: "translate(-50%,-50%) rotate(" + rotation + "rad)",
+  };
+}
+
+export function cartTarget(layout: Layout, place: CartridgePose) {
+  const delta = layout.azimuth + place.yaw;
+  return target(
+    layout,
+    place.at,
+    place.scale * 2.04,
+    place.scale * (place.shelf ? 1.85 : 1.24),
+    -Math.atan(Math.sin(delta) * Math.sin(layout.pitch)),
+  );
+}
+
+export function keyTarget(layout: Layout, i: number) {
+  const [x, y, z] = layout.keyboard;
+  const scale = layout.compact ? 0.62 : 1;
+  const offset = (i - 3.5) * 0.44;
+  const angle = layout.azimuth - 0.12;
+  const key: Point = [
+    x + (Math.cos(0.12) * offset - Math.sin(0.12) * 0.23) * scale,
+    y + 0.25 * scale,
+    z + (Math.sin(0.12) * offset + Math.cos(0.12) * 0.23) * scale,
+  ];
+  return {
+    ...target(
+      layout,
+      key,
+      0.44 * scale,
+      0.8 * scale,
+      -Math.atan(Math.sin(angle) * Math.sin(layout.pitch)),
+    ),
+    width: 0.44 * scale * layout.unit * Math.cos(angle),
+  };
+}
