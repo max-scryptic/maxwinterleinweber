@@ -3,12 +3,13 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Track } from "@/lib/music";
+import { StudioLoader } from "./scene-loader";
 import { use3D } from "./view-mode";
 import styles from "./console/console.module.css";
 
 const Console = dynamic(
   () => import("./console/console").then((module) => module.Console),
-  { ssr: false },
+  { ssr: false, loading: StudioLoader },
 );
 
 export function ProjectView({
@@ -42,7 +43,7 @@ export function ProjectView({
 
   return (
     <div className={styles.frame} ref={frame}>
-      {visited && <Console {...props} />}
+      {visited ? <Console {...props} /> : <StudioLoader />}
     </div>
   );
 }

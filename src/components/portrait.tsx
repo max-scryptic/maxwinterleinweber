@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 
 import portrait from "@/assets/max.png";
 import { FadeImage } from "@/components/fade-image";
+import { PortraitLoader } from "./scene-loader";
 import { use3D } from "./view-mode";
 import { ASPECT } from "@/lib/figure";
 
@@ -15,6 +16,7 @@ import { ASPECT } from "@/lib/figure";
  */
 const SpaceScene = dynamic(() => import("@/components/space-scene"), {
   ssr: false,
+  loading: PortraitLoader,
 });
 
 // How long the frame takes to change shape, and the photo to fade over the sky

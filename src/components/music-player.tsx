@@ -121,6 +121,12 @@ export function MusicPlayer({ tracks }: { tracks: Track[] }) {
   const panel = useRef<HTMLDivElement>(null);
   const audio = useRef<HTMLAudioElement>(null);
 
+  // Switching to the studio unmounts this player, even mid-song.
+  useEffect(() => {
+    const element = audio.current;
+    return () => element?.pause();
+  }, []);
+
   // Which song the audio element is holding, if any yet. Kept beside the
   // element rather than in state because it is set in the same press that
   // plays it, before any render.

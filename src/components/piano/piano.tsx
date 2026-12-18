@@ -1,5 +1,6 @@
 "use client";
 
+import { SceneLoader } from "../scene-loader";
 import { useEffect, useEffectEvent, useRef } from "react";
 
 export type PianoStatus = "loading" | "ready" | "unavailable";
@@ -36,12 +37,13 @@ export function GrandPiano({
         import("./scene")
           .then(async ({ createScene }) => {
             if (cancelled) return;
-            const scene = await createScene(element);
+            const scene = await createScene(element, () => {
+              if (!cancelled) onStatus("ready");
+            });
             dispose = scene.dispose;
             if (cancelled) return dispose();
             setProgress.current = scene.setProgress;
             sync();
-            onStatus("ready");
           })
           .catch(() => {
             if (!cancelled) onStatus("unavailable");
@@ -62,9 +64,7 @@ export function GrandPiano({
   return (
     <div className="relative grid aspect-square w-full place-items-center overflow-hidden rounded-[0.25rem] border border-border bg-white">
       {status === "loading" && (
-        <span role="status" className="text-sm text-neutral-500">
-          Loading 3D piano…
-        </span>
+        <SceneLoader label="Loading 3D piano…" className="text-neutral-600" />
       )}
       <canvas
         ref={canvas}

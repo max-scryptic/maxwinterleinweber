@@ -2,6 +2,7 @@
 
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 
+import { PortraitLoader } from "./scene-loader";
 import SpaceCanvas from "@/components/space-canvas";
 import { Button } from "@/components/ui/button";
 import { REDUCED_MOTION, useMediaQuery } from "@/hooks/use-media-query";
@@ -93,6 +94,7 @@ export default function SpaceScene() {
    * The frame opens on OPENING, which is Scan 02 rather than whatever tab
    * happens to be drawn first.
    */
+  const [loaded, setLoaded] = useState<string | null>(null);
   const [version, setVersion] = useState<VersionId>(OPENING);
 
   // The version showing and the figure it is a version of.
@@ -224,6 +226,7 @@ export default function SpaceScene() {
             it. Both resolve into the sky, which is already drawn. */}
         <Suspense fallback={null}>
           <FigureRig
+            onReady={setLoaded}
             version={version}
             pose={pose}
             view={view}
@@ -232,6 +235,7 @@ export default function SpaceScene() {
           />
         </Suspense>
       </SpaceCanvas>
+      {loaded !== shown.url && <PortraitLoader />}
 
       {/* The controls, round the edges of the frame and out of the middle of
           it, which is where the figure is. Across the top is which figure, and

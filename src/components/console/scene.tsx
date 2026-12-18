@@ -17,7 +17,8 @@ import {
 } from "three";
 import { display } from "./display";
 import { sticker, projects } from "./projects";
-import { Block, Highlight } from "./shapes";
+import { Block } from "./shapes";
+import { Discs } from "./discs";
 import { Pixels } from "./pixels";
 import type { StudioState } from "./studio";
 import { Room } from "./room";
@@ -143,7 +144,7 @@ function Monitor({ font, active }: { font: string; active: number | null }) {
 }
 
 // The CRT sits high enough for the glass to clear a loaded cartridge.
-function AudioRack({ playing }: { playing: boolean }) {
+function AudioRack({ playing, loaded }: { playing: boolean; loaded: boolean }) {
   return (
     <>
       <Block
@@ -153,11 +154,21 @@ function AudioRack({ playing }: { playing: boolean }) {
         radius={0.065}
       />
       <Block at={[0, 0.29, 1.24]} size={[4.76, 0.44, 0.06]} color="#423952" />
-      {[-2, -1.52, -1.04, 1.4, 1.92].map((x) => (
-        <mesh key={x} position={[x, 0.28, 1.33]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.145, 0.145, 0.17, 12]} />
-          <meshStandardMaterial color={x === 1.92 ? "#ec9058" : "#141221"} />
+      <group position={[-1.33, 0.32, 1.31]}>
+        <Block at={[0, 0, 0]} size={[2, 0.36, 0.09]} color="#14162c" />
+        <Block at={[0, 0, 0.05]} size={[1.83, 0.16, 0.02]} color="#080818" />
+        <mesh position={[0, 0.082, 0.067]}>
+          <boxGeometry args={[1.79, 0.037, 0.01]} />
+          <meshBasicMaterial color={loaded ? "#61ffb4" : "#89bcee"} />
         </mesh>
+      </group>
+      {[0, 1, 2, 3].map((i) => (
+        <Block
+          key={i}
+          at={[1.15 + i * 0.33, 0.28, 1.33]}
+          size={[0.265, 0.215, 0.14]}
+          color={i === 1 ? "#ffad77" : "#e2dbcb"}
+        />
       ))}
       <Block
         at={[0.22, 0.28, 1.28]}
@@ -247,13 +258,7 @@ function Deck() {
   );
 }
 
-function Cartridge({
-  index,
-  highlighted,
-}: {
-  index: number;
-  highlighted: boolean;
-}) {
+function Cartridge({ index }: { index: number }) {
   const art = useLoader(TextureLoader, sticker(index));
   return (
     <>
@@ -287,7 +292,6 @@ function Cartridge({
           toneMapped={false}
         />
       </mesh>
-      {highlighted && <Highlight width={2.04} height={1.9} depth={0.3} />}
       <mesh position={[0, -0.734, 0.13]} rotation={[0, 0, Math.PI]}>
         <circleGeometry args={[0.082, 3, Math.PI / 2]} />
         <meshBasicMaterial color="#bcb8af" />
@@ -311,12 +315,10 @@ function Hardware({
   onDock,
   onRest,
   onZoom,
-  onReady,
 }: Props) {
   const carts = useRef<(Group | null)[]>([]);
   const deckScale = layout.compact ? 0.71 : 0.81;
   const progress = useRef(0);
-  const presented = useRef(false);
   const wake = useThree((state) => state.invalidate);
   const reduced = useMemo(
     () => window.matchMedia("(prefers-reduced-motion: reduce)"),
@@ -330,10 +332,6 @@ function Hardware({
   }, [inserted, layout, hover, studio, wake, reduced]);
 
   useFrame(({ camera, size, invalidate }, delta) => {
-    if (!presented.current) {
-      presented.current = true;
-      onReady(true);
-    }
     const cam = camera as OrthographicCamera;
     const prev = progress.current;
     const still = reduced.matches;
@@ -425,23 +423,30 @@ function Hardware({
         distance={6}
       />
       <Room layout={layout} studio={studio} />
-      <group position={[layout.monitor[0], 0, layout.monitor[2]]}>
-        <AudioRack playing={studio.playing} />
+      <group name="player" position={[layout.monitor[0], 0, layout.monitor[2]]}>
+        <AudioRack playing={studio.playing} loaded={studio.track !== null} />
       </group>
       <group position={layout.monitor} scale={monitorScale}>
         <Monitor font={font} active={inserted ? index : hover} />
       </group>
+      <Discs
+        layout={layout}
+        tracks={studio.tracks}
+        loaded={studio.track}
+        reduced={reduced}
+      />
       <group position={layout.deck} scale={deckScale}>
         <Deck />
       </group>
       {projects.map((item, i) => (
         <group
+          name={`cart-${i}`}
           key={item.name}
           ref={(el) => {
             carts.current[i] = el;
           }}
         >
-          <Cartridge index={i} highlighted={hover === i && !inserted} />
+          <Cartridge index={i} />
         </group>
       ))}
     </>
@@ -461,7 +466,16 @@ export default function Scene(props: Props) {
     >
       <Suspense fallback={null}>
         <Hardware {...props} />
-        <Pixels />
+        <Pixels
+          onReady={props.onReady}
+          highlight={
+            props.inserted
+              ? null
+              : props.hover !== null
+                ? `cart-${props.hover}`
+                : props.studio.highlight
+          }
+        />
       </Suspense>
     </Canvas>
   );

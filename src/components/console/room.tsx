@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { CanvasTexture, NearestFilter, SRGBColorSpace } from "three";
 import type { Layout } from "./placement";
-import { Block, Highlight } from "./shapes";
+import { Block } from "./shapes";
 import { AudioGear, Cord, type StudioState } from "./studio";
 
 const ink = "#101426";
@@ -132,15 +132,7 @@ function poster() {
   });
 }
 
-function Window({
-  layout,
-  night,
-  posterActive,
-}: {
-  layout: Layout;
-  night: boolean;
-  posterActive: boolean;
-}) {
+function Window({ layout, night }: { layout: Layout; night: boolean }) {
   const city = useMemo(() => skyline(night), [night]);
   const brand = useMemo(() => poster(), []);
   useEffect(() => () => city.dispose(), [city]);
@@ -148,7 +140,7 @@ function Window({
   const end = layout.compact ? 1.46 : 2.52;
   return (
     <>
-      <mesh position={[-5.25, 4.2, -4.13]}>
+      <mesh name="window" position={[-5.25, 4.2, -4.13]}>
         <planeGeometry args={[24, 10.7]} />
         <meshBasicMaterial map={city} />
       </mesh>
@@ -177,14 +169,17 @@ function Window({
         </group>
       ))}
       <Block at={[end - 8, 6.8, -3.72]} size={[16, 0.15, 0.28]} color={ink} />
-      <group position={layout.poster} scale={layout.compact ? 0.85 : 0.93}>
+      <group
+        name="poster"
+        position={layout.poster}
+        scale={layout.compact ? 0.85 : 0.93}
+      >
         <Block at={[0, 0, -0.075]} size={[2.45, 3.07, 0.08]} color={ink} />
         <Block at={[0, 0, -0.025]} size={[2.32, 2.94, 0.04]} color="#e2d9bf" />
         <mesh>
           <planeGeometry args={[2.14, 2.75]} />
           <meshBasicMaterial map={brand} />
         </mesh>
-        {posterActive && <Highlight width={2.4} height={3.04} depth={0} />}
       </group>
     </>
   );
@@ -298,7 +293,7 @@ function Plant() {
 
 function Desk({ layout: l }: { layout: Layout }) {
   const right = l.shelfX + 0.11;
-  const front = l.compact ? 8.24 : 6.92;
+  const front = l.compact ? 8.85 : 7.95;
   const middle = (front - 3.6) / 2;
   const x = (right - 7.78) / 2;
   return (
@@ -353,11 +348,7 @@ export function Room({
 }) {
   return (
     <>
-      <Window
-        layout={layout}
-        night={studio.night}
-        posterActive={studio.posterActive}
-      />
+      <Window layout={layout} night={studio.night} />
       <Desk layout={layout} />
       <Shelf layout={layout} />
       <AudioGear layout={layout} studio={studio} />

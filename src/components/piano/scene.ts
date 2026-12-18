@@ -5,7 +5,7 @@ import { assembly } from "./assembly";
 import { floorFire } from "./fire";
 import { shadow, signature, studio } from "./studio";
 
-export async function createScene(canvas: HTMLCanvasElement) {
+export async function createScene(canvas: HTMLCanvasElement, onReady: () => void) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const { scene: model } = await loader.loadAsync("/piano/grand.glb");
   const renderer = new THREE.WebGLRenderer({
@@ -176,12 +176,17 @@ export async function createScene(canvas: HTMLCanvasElement) {
     options,
   );
 
+  let presented = false;
   const resize = new ResizeObserver(() => {
     const width = canvas.clientWidth;
     if (!width) return;
     renderer.setSize(width, width, false);
     cancelAnimationFrame(frame);
     render(performance.now());
+    if (!presented) {
+      presented = true;
+      onReady();
+    }
   });
   resize.observe(canvas);
 

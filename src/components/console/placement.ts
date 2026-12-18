@@ -57,12 +57,26 @@ export function arrangement(width: number, height: number) {
       ];
   const poster: Point = compact ? [2.77, 4.59, -3.47] : [4.91, 3.14, -3.47];
   const speaker: Point = [compact ? 3.19 : 3.77, 1.27, -1.28];
-  const keyboard: Point = compact ? [-2.3, 0.15, 2.49] : [-2.42, 0.24, 2.53];
+  const keyboard: Point = compact ? [-2.3, 0.15, 2.61] : [-2.42, 0.24, 2.96];
   const mixer: Point = compact ? [2.46, 0.17, 1.02] : [4.89, 0.25, 0.05];
   const lamp: Point = compact ? [-4.28, 1.86, -1.65] : [-4.52, 1.86, -1.72];
   const headphones: Point = compact ? [2.51, 0.31, 6.68] : [-3.48, 0.31, 5.1];
   const windowPane: Point = compact ? [-2.95, 5.37, -4.1] : [-4.49, 3.84, -4.1];
+  const discs: Point[] = compact
+    ? [
+        [-5.08, 0.12, 4.36],
+        [-2.03, 0.08, 7.7],
+        [0.55, 0.08, 4.65],
+      ]
+    : [
+        [-6.38, 0.11, 2.22],
+        [-2.48, 0.11, 6.94],
+        [1.76, 0.09, 4.85],
+      ];
+  const drive: Point = [monitor[0] - 1.33, 0.32, monitor[2] + 1.31];
   return {
+    drive,
+    discs,
     windowPane,
     headphones,
     width,
@@ -141,4 +155,8 @@ export function keyTarget(layout: Layout, i: number) {
     ),
     width: 0.44 * scale * layout.unit * Math.cos(angle),
   };
+}
+
+export function discPosition(layout: Layout, index: number): Point {
+  return layout.discs[index % layout.discs.length];
 }
