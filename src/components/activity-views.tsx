@@ -4,6 +4,7 @@ import { Box, Grid3X3, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Day } from "@/lib/github";
+import styles from "./activity.module.css";
 import type { createCity } from "./contribution-city";
 
 export function ActivityViews({
@@ -18,7 +19,6 @@ export function ActivityViews({
   const [view, setView] = useState<"Static" | "3D">("Static");
   const [failed, setFailed] = useState(false);
 
-  const [night, setNight] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [ready, setReady] = useState(false);
   const sky = useRef<HTMLCanvasElement>(null);
@@ -56,7 +56,6 @@ export function ActivityViews({
             setReady(open);
             if (!open) setMounted(false);
           },
-          setNight,
         );
       })
       .catch(() => {
@@ -94,16 +93,14 @@ export function ActivityViews({
   return (
     <>
       {mounted && (
-        <canvas
-          ref={sky}
-          aria-hidden
-          className="pointer-events-none absolute inset-0 -z-10 size-full object-cover opacity-0"
-        />
+        <div aria-hidden className={styles.sky}>
+          <canvas
+            ref={sky}
+            className="size-full object-cover opacity-0 mix-blend-screen"
+          />
+        </div>
       )}
-      <div
-        data-theme={night ? "dark" : undefined}
-        className="mb-6 flex flex-wrap items-center justify-between gap-4"
-      >
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>{heading}</div>
         <div
           role="group"
@@ -141,10 +138,9 @@ export function ActivityViews({
             ref={panel}
             inert={!ready}
             aria-hidden={!ready}
-            data-theme="dark"
             className="absolute inset-x-0 top-0 opacity-0"
           >
-            <div className="relative">
+            <div className="relative" data-theme="dark">
               <canvas
                 ref={canvas}
                 role="slider"
@@ -169,7 +165,7 @@ export function ActivityViews({
             </div>
             <div
               data-playback
-              className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-white/10 bg-white/5 px-3 py-2"
+              className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-border bg-card/70 dark:bg-white/5 px-3 py-2"
             >
               <button
                 type="button"
