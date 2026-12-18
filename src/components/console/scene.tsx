@@ -17,7 +17,7 @@ import {
 } from "three";
 import { display } from "./display";
 import { sticker, projects } from "./projects";
-import { Block } from "./shapes";
+import { Block, Highlight } from "./shapes";
 import { Pixels } from "./pixels";
 import type { StudioState } from "./studio";
 import { Room } from "./room";
@@ -247,7 +247,13 @@ function Deck() {
   );
 }
 
-function Cartridge({ index }: { index: number }) {
+function Cartridge({
+  index,
+  highlighted,
+}: {
+  index: number;
+  highlighted: boolean;
+}) {
   const art = useLoader(TextureLoader, sticker(index));
   return (
     <>
@@ -281,6 +287,7 @@ function Cartridge({ index }: { index: number }) {
           toneMapped={false}
         />
       </mesh>
+      {highlighted && <Highlight width={2.04} height={1.9} depth={0.3} />}
       <mesh position={[0, -0.734, 0.13]} rotation={[0, 0, Math.PI]}>
         <circleGeometry args={[0.082, 3, Math.PI / 2]} />
         <meshBasicMaterial color="#bcb8af" />
@@ -308,7 +315,6 @@ function Hardware({
 }: Props) {
   const carts = useRef<(Group | null)[]>([]);
   const deckScale = layout.compact ? 0.71 : 0.81;
-  const lift = useRef(projects.map(() => 0));
   const progress = useRef(0);
   const presented = useRef(false);
   const wake = useThree((state) => state.invalidate);
@@ -337,18 +343,14 @@ function Hardware({
       : MathUtils.clamp(prev + (inserted ? dt : -dt) / 2.28, 0, 1));
     const zoom = smooth(t, 0.54, 1);
     if (t !== prev) onZoom(zoom);
-    let moving = t > 0 && t < 1;
+    const moving = t > 0 && t < 1;
 
     const { deck, monitor, azimuth, pitch } = layout;
     layout.places.forEach(({ at: [x, y, z], yaw, tilt, scale, shelf }, i) => {
       const cart = carts.current[i];
       if (!cart) return;
       const amount = i === index ? t : 0;
-      const target = (inserted && index === i) || hover === i ? 1 : 0;
-      let h = still ? target : MathUtils.damp(lift.current[i], target, 17, dt);
-      if (Math.abs(h - target) < 0.002) h = target;
-      lift.current[i] = h;
-      if (h !== target) moving = true;
+      const h = smooth(amount, 0, 0.12);
       const travel = smooth(amount, 0, 0.34);
       const drop = smooth(amount, 0.34, 0.49);
       const focus = h * (1 - travel);
@@ -439,7 +441,7 @@ function Hardware({
             carts.current[i] = el;
           }}
         >
-          <Cartridge index={i} />
+          <Cartridge index={i} highlighted={hover === i && !inserted} />
         </group>
       ))}
     </>

@@ -5,12 +5,12 @@ import { CreativeCards } from "@/components/creative-cards";
 import { GitHubActivity } from "@/components/github-activity";
 import { Goals } from "@/components/goals";
 import { MusicPlayer } from "@/components/music-player";
-import { PortraitSwitch } from "@/components/portrait-switch";
+import { Portrait } from "@/components/portrait";
 import { SaasCards } from "@/components/saas-cards";
 import { ServiceCards } from "@/components/service-cards";
 import { SiteNav } from "@/components/site-nav";
 import { SocialLinks } from "@/components/social-links";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { DisplayControls } from "@/components/view-mode";
 import { getTracks } from "@/lib/music";
 import type { SectionId } from "@/lib/sections";
 
@@ -29,6 +29,7 @@ const ROLE = "Chronic creator";
  * one another.
  */
 export default function Home() {
+  const tracks = getTracks();
   return (
     <div className="flex w-full flex-col lg:flex-row">
       <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-svh lg:w-80 lg:shrink-0 lg:flex-col lg:border-r lg:border-border lg:px-12 lg:py-14">
@@ -44,19 +45,19 @@ export default function Home() {
           <SiteNav />
         </div>
 
-        <ThemeToggle className="mt-auto" />
+        <DisplayControls className="mt-auto" />
         <Colophon className="mt-6" />
       </aside>
 
       <div className="min-w-0 flex-1">
-        <header className="flex items-center justify-between gap-4 px-6 pt-8 sm:px-10 lg:hidden">
+        <header className="flex flex-wrap items-center justify-between gap-4 px-6 pt-8 sm:px-10 lg:hidden">
           <div>
             <p className="font-serif text-2xl leading-none text-foreground">
               {NAME}
             </p>
             <p className="mt-1.5 text-sm text-muted-foreground">{ROLE}</p>
           </div>
-          <ThemeToggle />
+          <DisplayControls />
         </header>
 
         <main className="mx-auto max-w-5xl px-6 sm:px-10 lg:px-16">
@@ -67,7 +68,7 @@ export default function Home() {
             className="flex items-center py-14 lg:min-h-svh lg:py-20"
           >
             <div className="grid w-full items-center gap-10 md:grid-cols-[auto_minmax(0,1fr)] md:gap-12 xl:gap-16">
-              <PortraitSwitch />
+              <Portrait />
 
               <div className="text-center md:text-left">
                 <h1 className="font-serif text-[clamp(3.5rem,7vw,6rem)] leading-[0.95] tracking-tight text-foreground">
@@ -103,7 +104,7 @@ export default function Home() {
           </Section>
 
           <Section id="projects" title="SaaS projects">
-            <SaasCards />
+            <SaasCards tracks={tracks} />
           </Section>
 
           <Section id="creative" title="Creative">
@@ -111,7 +112,7 @@ export default function Home() {
             <CreativeCards />
 
             <Subheading className="mt-12">Music</Subheading>
-            <MusicPlayer tracks={getTracks()} />
+            <MusicPlayer tracks={tracks} />
           </Section>
 
           <Section id="goals" title="Goals">

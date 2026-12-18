@@ -59,14 +59,6 @@ export function GrandPiano({
     };
   }, [onStatus]);
 
-  if (status === "unavailable") {
-    return (
-      <p role="status" className="text-sm text-muted-foreground">
-        The 3D grand piano couldn&apos;t load. Current savings are shown below.
-      </p>
-    );
-  }
-
   return (
     <div className="relative grid aspect-square w-full place-items-center overflow-hidden rounded-[0.25rem] border border-border bg-white">
       {status === "loading" && (

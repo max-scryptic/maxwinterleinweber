@@ -1,30 +1,37 @@
 "use client";
 
-import {
-  Asterisk,
-  ArrowLeft,
-  ArrowUpRight,
-  Eject,
-  Volume2,
-  VolumeX,
-} from "lucide-react";
+import { ArrowUpRight, Eject, Volume2, VolumeX } from "lucide-react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { projects, sticker } from "./projects";
 import type { Track } from "@/lib/music";
 import { arrangement, cartTarget, target, keyTarget } from "./placement";
 import styles from "./console.module.css";
 
+const posterLabel = "Visit Scryptic";
 const Scene = dynamic(() => import("./scene"), { ssr: false });
 type Stage = "idle" | "loading" | "playing" | "ejecting";
 
 function Screen({ index, eject }: { index: number; eject: () => void }) {
   const project = projects[index];
   const [live, setLive] = useState(true);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    return () => element.close();
+  }, []);
   return (
-    <section className={styles.monitor} aria-label={project.name + " monitor"}>
+    <dialog
+      ref={dialog}
+      onCancel={(e) => {
+        e.preventDefault();
+        eject();
+      }}
+      className={styles.monitor}
+      aria-label={project.name + " monitor"}
+    >
       <nav>
         <strong>{project.name}</strong>
         <button onClick={() => setLive(!live)}>
@@ -66,7 +73,7 @@ function Screen({ index, eject }: { index: number; eject: () => void }) {
             </div>
           ))}
       </div>
-    </section>
+    </dialog>
   );
 }
 
@@ -91,15 +98,12 @@ export function Console({
   const [ready, setReady] = useState(false);
   const [sound, setSound] = useState(true);
   const [stage, setStage] = useState<Stage>("idle");
-  const [graphics, setGraphics] = useState<"pending" | "3d" | "flat">(
-    "pending",
-  );
+  const [fontReady, setFontReady] = useState(false);
   const audio = useRef<AudioContext | null>(null);
   const machine = useRef<HTMLDivElement>(null);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const [layout, setLayout] = useState(() => arrangement(1, 1));
   const [hover, setHover] = useState<number | null>(null);
-  const spatial = graphics === "3d" && ready;
   const busy = stage !== "idle";
   const inserted = stage === "loading" || stage === "playing";
 
@@ -109,15 +113,25 @@ export function Console({
     });
     observer.observe(machine.current!);
     let active = true;
-    const hasGL = !!document.createElement("canvas").getContext("webgl2");
+    // The studio and the Creative section share a page. Starting either
+    // player should silence the other one.
+    const media = player.current!;
+    function onPlay(event: Event) {
+      if (event.target === media)
+        document.querySelector<HTMLAudioElement>("#music audio")?.pause();
+      else if (event.target instanceof HTMLAudioElement) media.pause();
+    }
+    document.addEventListener("play", onPlay, true);
     document.fonts
       .load("16px " + pixelFont.split(",")[0])
       .catch(() => undefined)
       .then(() => {
-        if (active) setGraphics(hasGL ? "3d" : "flat");
+        if (active) setFontReady(true);
       });
     return () => {
       active = false;
+      document.removeEventListener("play", onPlay, true);
+      media.pause();
       observer.disconnect();
       window.clearTimeout(release.current);
       void audio.current?.close();
@@ -193,12 +207,20 @@ export function Console({
   // Keep the 3D camera and the canvas expansion on the same timeline.
   function zoom(amount: number) {
     const canvas = machine.current;
-    if (!canvas?.parentElement) return;
+    const viewport = canvas?.parentElement;
+    const stage = viewport?.parentElement;
+    if (!canvas || !viewport || !stage) return;
     if (!amount) {
+      viewport.style.removeProperty("position");
       canvas.style.transform = "";
+      canvas.style.inset = "";
       return;
     }
-    const box = canvas.parentElement.getBoundingClientRect();
+    // Clip the growing scene to the viewport, independent of the document's
+    // scroll area. Otherwise mobile browsers can zoom out to fit the canvas.
+    const box = stage.getBoundingClientRect();
+    viewport.style.setProperty("position", "fixed");
+    canvas.style.inset = `${box.top}px ${innerWidth - box.right}px ${innerHeight - box.bottom}px ${box.left}px`;
     const x = (innerWidth - box.width) / 2 - box.left;
     const y = (innerHeight - box.height) / 2 - box.top;
     const scale = Math.max(innerWidth / box.width, innerHeight / box.height);
@@ -227,9 +249,9 @@ export function Console({
       setHover(null);
     }
     if (stage !== "idle" && stage !== "playing") return;
-    const instant =
-      graphics !== "3d" ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const instant = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
     if (instant && busy) rest();
     else setStage(busy ? "ejecting" : instant ? "playing" : "loading");
     click(!busy);
@@ -245,35 +267,12 @@ export function Console({
     buttons.current[next]?.focus();
   }
 
-  useEffect(() => {
-    function key(e: KeyboardEvent) {
-      if (e.metaKey || e.altKey || e.ctrlKey) return;
-      if (e.key === "Escape" && stage === "playing") toggle();
-      if (busy) return;
-      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-        e.preventDefault();
-        advance(e.key === "ArrowRight" ? 1 : -1);
-      }
-    }
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  });
-
   return (
-    <main className={styles.room} data-busy={busy}>
-      <header className={styles.header} inert={busy}>
-        <Link href="/">
-          <ArrowLeft size={17} /> Portfolio
-        </Link>
-        <h1 style={{ fontFamily: pixelFont }}>
-          <Asterisk
-            aria-hidden="true"
-            size={36}
-            strokeWidth={3.5}
-            color="var(--accent)"
-          />{" "}
-          Project Console
-        </h1>
+    <div className={styles.room} data-busy={busy}>
+      <div className={styles.header} inert={busy}>
+        <span style={{ fontFamily: pixelFont }}>
+          {ready ? "Pick a cartridge" : "Loading studio…"}
+        </span>
         <button
           aria-label="Sound"
           aria-pressed={sound}
@@ -285,31 +284,46 @@ export function Console({
           {sound ? <Volume2 size={18} /> : <VolumeX size={18} />} Sound{" "}
           {sound ? "on" : "off"}
         </button>
-      </header>
+      </div>
       <div className={styles.stage}>
-        <div
-          ref={machine}
-          className={styles.machine}
-          aria-hidden="true"
-          style={{ visibility: spatial ? "visible" : "hidden" }}
-        >
-          {graphics === "3d" && (
-            <Scene
-              studio={{ night, light, playing, note }}
-              layout={layout}
-              hover={hover}
-              onZoom={zoom}
-              onReady={setReady}
-              index={index}
-              inserted={inserted}
-              font={pixelFont}
-              onDock={() => setStage("playing")}
-              onRest={rest}
-            />
-          )}
+        <div className={styles.viewport}>
+          <div
+            ref={machine}
+            className={styles.machine}
+            aria-hidden="true"
+            style={{ visibility: ready ? "visible" : "hidden" }}
+          >
+            {fontReady && (
+              <Scene
+                studio={{
+                  night,
+                  light,
+                  playing,
+                  note,
+                  posterActive: hint === posterLabel,
+                }}
+                layout={layout}
+                hover={hover}
+                onZoom={zoom}
+                onReady={setReady}
+                index={index}
+                inserted={inserted}
+                font={pixelFont}
+                onDock={() => setStage("playing")}
+                onRest={rest}
+              />
+            )}
+          </div>
         </div>
         <section
-          className={spatial ? styles.targets : styles.library}
+          className={styles.targets}
+          onKeyDown={(e) => {
+            if (busy || e.metaKey || e.altKey || e.ctrlKey) return;
+            if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+              e.preventDefault();
+              advance(e.key === "ArrowRight" ? 1 : -1);
+            }
+          }}
           aria-label="Choose a cartridge"
         >
           {projects.map((item, i) => {
@@ -320,11 +334,7 @@ export function Console({
                   buttons.current[i] = el;
                 }}
                 aria-label={item.name}
-                disabled={
-                  busy ||
-                  graphics === "pending" ||
-                  (graphics === "3d" && !ready)
-                }
+                disabled={busy || !ready}
                 onPointerEnter={(e) => {
                   if (!busy && e.pointerType !== "touch") setHover(i);
                 }}
@@ -334,21 +344,8 @@ export function Console({
                 }}
                 onBlur={() => setHover(null)}
                 onClick={() => toggle(i)}
-                style={
-                  spatial ? cartTarget(layout, layout.places[i]) : undefined
-                }
-              >
-                {!spatial && (
-                  <>
-                    <span className={styles.cart}>
-                      <span
-                        style={{ backgroundImage: "url(" + sticker(i) + ")" }}
-                      />
-                    </span>
-                    {item.name}
-                  </>
-                )}
-              </button>
+                style={cartTarget(layout, layout.places[i])}
+              />
             );
           })}
         </section>
@@ -359,7 +356,7 @@ export function Console({
           onPause={() => setPlaying(false)}
           onEnded={() => music(1)}
         />
-        {spatial && !busy && (
+        {ready && !busy && (
           <>
             <section
               aria-label="Studio"
@@ -390,7 +387,7 @@ export function Console({
                 href="https://www.scryptic.co.uk"
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="Visit Scryptic"
+                aria-label={posterLabel}
                 style={target(layout, layout.poster, 1.88, 2.19, -0.27)}
               />
               <button
@@ -447,6 +444,6 @@ export function Console({
         )}
       </div>
       {stage === "playing" && <Screen index={index} eject={() => toggle()} />}
-    </main>
+    </div>
   );
 }

@@ -1,9 +1,10 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Box, Grid3X3, Pause, Play } from "lucide-react";
+import { Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { use3D } from "./view-mode";
 import type { Day } from "@/lib/github";
 import styles from "./activity.module.css";
 import type { createCity } from "./contribution-city";
@@ -19,7 +20,7 @@ export function ActivityViews({
   heading: ReactNode;
   children: ReactNode;
 }) {
-  const [view, setView] = useState<"Static" | "3D">("Static");
+  const model = use3D();
   const [failed, setFailed] = useState(false);
 
   const [phase, setPhase] = useState<"static" | "loading" | "moving" | "ready">(
@@ -66,7 +67,6 @@ export function ActivityViews({
       .catch(() => {
         if (cancelled) return;
         setFailed(true);
-        setView("Static");
         setPhase("static");
       });
     return () => {
@@ -76,19 +76,23 @@ export function ActivityViews({
     };
   }, [days, mounted]);
 
-  function choose(name: "Static" | "3D") {
-    if (name === view) return;
+  // Keep the city mounted while it folds back into the calendar. Switching
+  // off during the initial import instead cancels the pending setup.
+  const [requested, setRequested] = useState(false);
+  if (requested !== model) {
+    setRequested(model);
     setFailed(false);
-    setView(name);
-    if (city.current) {
+    if (phase === "ready" || phase === "moving") {
       setPhase("moving");
-      city.current.expand(name === "3D");
     } else {
+      setPhase(model ? "loading" : "static");
       setSelected(null);
       setPlayback({ index: days.length - 1, playing: false });
-      setPhase(name === "3D" ? "loading" : "static");
     }
   }
+  useEffect(() => {
+    city.current?.expand(model);
+  }, [model]);
 
   const complete = !playing && index === days.length - 1;
   const focus = selected ?? index;
@@ -98,30 +102,7 @@ export function ActivityViews({
 
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div>{heading}</div>
-        <div
-          role="group"
-          aria-label="Activity view"
-          className="inline-flex rounded-[0.3125rem] border border-border p-1 shadow-xs"
-        >
-          {(["Static", "3D"] as const).map((name) => {
-            const Icon = name === "Static" ? Grid3X3 : Box;
-            return (
-              <button
-                key={name}
-                type="button"
-                aria-pressed={view === name}
-                onClick={() => choose(name)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-[0.1875rem] px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-              >
-                <Icon aria-hidden className="size-4" />
-                {name}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <div className="mb-6">{heading}</div>
       {failed && (
         <p role="status" className="mb-4 text-sm text-muted-foreground">
           3D is unavailable. Showing the contribution grid instead.
