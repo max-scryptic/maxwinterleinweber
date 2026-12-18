@@ -8,8 +8,6 @@ import prettyMetricsShot from "@/assets/work/prettymetrics.webp";
 import reelEstateShot from "@/assets/work/reelestate.webp";
 import untilThenShot from "@/assets/work/until-then.webp";
 import viewlioShot from "@/assets/work/viewlio.webp";
-import type { Track } from "@/lib/music";
-import { ProjectView } from "./project-view";
 import { FadeImage } from "@/components/fade-image";
 
 /*
@@ -328,7 +326,7 @@ function GetOutOfBedIcon(props: React.ComponentProps<"svg">) {
  * lettering, so it sits among the others as a picture of the product rather
  * than as a gap where one should be.
  */
-const pressStart = Press_Start_2P({ subsets: ["latin"], weight: "400" });
+export const pressStart = Press_Start_2P({ subsets: ["latin"], weight: "400" });
 
 function ArenaPreview() {
   return (
@@ -455,7 +453,7 @@ const builds: Build[] = [
   },
 ];
 
-export function SaasCards({ tracks }: { tracks: Track[] }) {
+export function SaasCards() {
   // Two to a row. An odd number of cards in a grid of two leaves one over, so
   // when there is one over it is made the lead, across the top of both and
   // laid on its side, rather than left hanging at the bottom. An even number
@@ -463,19 +461,17 @@ export function SaasCards({ tracks }: { tracks: Track[] }) {
   const hasLead = builds.length % 2 === 1;
 
   return (
-    <ProjectView tracks={tracks} pixelFont={pressStart.style.fontFamily}>
-      <ul className="grid gap-6 md:grid-cols-2">
-        {builds.map((build, index) => {
-          const lead = hasLead && index === 0;
+    <ul className="grid gap-6 md:grid-cols-2">
+      {builds.map((build, index) => {
+        const lead = hasLead && index === 0;
 
-          return (
-            <li key={build.href} className={lead ? "md:col-span-2" : ""}>
-              <BuildCard build={build} lead={lead} />
-            </li>
-          );
-        })}
-      </ul>
-    </ProjectView>
+        return (
+          <li key={build.href} className={lead ? "md:col-span-2" : ""}>
+            <BuildCard build={build} lead={lead} />
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

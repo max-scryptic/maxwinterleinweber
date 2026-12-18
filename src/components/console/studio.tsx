@@ -1,7 +1,9 @@
 import { CatmullRomCurve3, Vector3 } from "three";
+import type { Day } from "@/lib/github";
+import type { View } from "./views";
 import type { Track } from "@/lib/music";
 import { Block } from "./shapes";
-import type { Layout, Point } from "./placement";
+import { pianoKeys, type Layout, type Point } from "./placement";
 
 export function Cord({ points }: { points: Point[] }) {
   const curve = new CatmullRomCurve3(points.map((p) => new Vector3(...p)));
@@ -14,10 +16,17 @@ export function Cord({ points }: { points: Point[] }) {
 }
 
 export type StudioState = {
+  days: Day[];
+  view: View;
+  pan: number;
+  progress: number;
+  angle: number;
   night: boolean;
   highlight: string | null;
   tracks: Track[];
   track: number | null;
+  readyTrack: number | null;
+  onDiscReady: (index: number | null) => void;
   light: boolean;
   playing: boolean;
   note: number | null;
@@ -61,25 +70,14 @@ function Piano({ note }: { note: number | null }) {
   return (
     <>
       <Block at={[0, -0.06, 0]} size={[3.79, 0.34, 1.69]} color={charcoal} />
-      {Array.from({ length: 8 }, (_, i) => (
-        <group
-          name={`key-${i}`}
-          key={i}
-          position={[(i - 3.5) * 0.44, 0.17, 0.18]}
-        >
+      {pianoKeys.map(({ name, x, y, z, size, sharp }, i) => (
+        <group name={`key-${i}`} key={name} position={[x, y, z]}>
           <Block
             at={[0, note === i ? -0.06 : 0, 0]}
-            size={[0.41, 0.14, 1.21]}
+            size={size}
             radius={0.02}
-            color={note === i ? "#48ffdf" : "#fff5db"}
+            color={note === i ? "#48ffdf" : sharp ? "#121524" : "#fff5db"}
           />
-          {![2, 6, 7].includes(i) && (
-            <Block
-              at={[0.22, 0.11, -0.26]}
-              size={[0.232, 0.156, 0.71]}
-              color="#121524"
-            />
-          )}
         </group>
       ))}
       {[0, 1, 2, 3].map((i) => (

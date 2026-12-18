@@ -6,11 +6,13 @@ import { GitHubActivity } from "@/components/github-activity";
 import { Goals } from "@/components/goals";
 import { MusicPlayer } from "@/components/music-player";
 import { Portrait } from "@/components/portrait";
-import { SaasCards } from "@/components/saas-cards";
+import { pressStart, SaasCards } from "@/components/saas-cards";
 import { ServiceCards } from "@/components/service-cards";
 import { SiteNav } from "@/components/site-nav";
 import { SocialLinks } from "@/components/social-links";
-import { DisplayControls, StaticOnly, WorkLink } from "@/components/view-mode";
+import { DisplayControls } from "@/components/view-mode";
+import { PortfolioView } from "@/components/portfolio-view";
+import { getContributions } from "@/lib/github";
 import { getTracks } from "@/lib/music";
 import type { SectionId } from "@/lib/sections";
 
@@ -28,104 +30,114 @@ const ROLE = "Chronic creator";
  * to give a column, so the name heads the page and the sections simply follow
  * one another.
  */
-export default function Home() {
+export default async function Home() {
+  const contributions = await getContributions();
+  const activity = <GitHubActivity contributions={contributions} />;
+  const videos = <CreativeCards />;
   const tracks = getTracks();
   return (
-    <div className="flex w-full flex-col lg:flex-row">
-      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-svh lg:w-80 lg:shrink-0 lg:flex-col lg:border-r lg:border-border lg:px-12 lg:py-14">
-        <a
-          href="#about"
-          className="font-serif text-[1.75rem] leading-none text-foreground"
-        >
-          {NAME}
-        </a>
-        <p className="mt-2 text-[15px] text-muted-foreground">{ROLE}</p>
-
-        <div className="mt-12">
-          <SiteNav />
-        </div>
-
-        <DisplayControls className="mt-auto" />
-        <Colophon className="mt-6" />
-      </aside>
-
-      <div className="min-w-0 flex-1">
-        <header className="flex flex-wrap items-center justify-between gap-4 px-6 pt-8 sm:px-10 lg:hidden">
-          <div>
-            <p className="font-serif text-2xl leading-none text-foreground">
-              {NAME}
-            </p>
-            <p className="mt-1.5 text-sm text-muted-foreground">{ROLE}</p>
-          </div>
-          <DisplayControls />
-        </header>
-
-        <main className="mx-auto max-w-5xl px-6 sm:px-10 lg:px-16">
-          {/* The introduction has the first screen to itself on a wide
-              window, centred in it, with the work starting below the fold. */}
-          <section
-            id="about"
-            className="flex items-center py-14 lg:min-h-svh lg:py-20"
+    <PortfolioView
+      tracks={tracks}
+      pixelFont={pressStart.style.fontFamily}
+      days={contributions?.days ?? []}
+      activity={activity}
+      videos={videos}
+    >
+      <div className="flex w-full flex-col lg:flex-row">
+        <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-svh lg:w-80 lg:shrink-0 lg:flex-col lg:border-r lg:border-border lg:px-12 lg:py-14">
+          <a
+            href="#about"
+            className="font-serif text-[1.75rem] leading-none text-foreground"
           >
-            <div className="grid w-full items-center gap-10 md:grid-cols-[auto_minmax(0,1fr)] md:gap-12 xl:gap-16">
-              <Portrait />
+            {NAME}
+          </a>
+          <p className="mt-2 text-[15px] text-muted-foreground">{ROLE}</p>
 
-              <div className="text-center md:text-left">
-                <h1 className="font-serif text-[clamp(3.5rem,7vw,6rem)] leading-[0.95] tracking-tight text-foreground">
-                  Hey, I&apos;m <em>Max</em>
-                </h1>
-                <p className="mx-auto mt-6 max-w-xl text-lg leading-relaxed text-subtle-foreground md:mx-0 md:text-xl">
-                  Indie hacker, former electronic music producer, occasional
-                  YouTuber.
-                </p>
+          <div className="mt-12">
+            <SiteNav />
+          </div>
 
-                <SocialLinks className="mt-8 justify-center md:justify-start" />
+          <DisplayControls className="mt-auto" />
+          <Colophon className="mt-6" />
+        </aside>
 
-                <WorkLink className="group mt-8 inline-flex h-12 items-center gap-2 rounded-[0.25rem] bg-primary px-6 text-base font-medium text-primary-foreground transition hover:bg-primary/80 focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none">
-                  View my work
-                  <ArrowRight
-                    aria-hidden="true"
-                    className="size-4 transition-transform group-hover:translate-x-0.5"
-                  />
-                </WorkLink>
-              </div>
+        <div className="min-w-0 flex-1">
+          <header className="flex flex-wrap items-center justify-between gap-4 px-6 pt-8 sm:px-10 lg:hidden">
+            <div>
+              <p className="font-serif text-2xl leading-none text-foreground">
+                {NAME}
+              </p>
+              <p className="mt-1.5 text-sm text-muted-foreground">{ROLE}</p>
             </div>
-          </section>
+            <DisplayControls />
+          </header>
 
-          <Section id="activity" title="Recent activity">
-            <GitHubActivity />
-          </Section>
+          <main className="mx-auto max-w-5xl px-6 sm:px-10 lg:px-16">
+            {/* The introduction has the first screen to itself on a wide
+              window, centred in it, with the work starting below the fold. */}
+            <section
+              id="about"
+              className="flex items-center py-14 lg:min-h-svh lg:py-20"
+            >
+              <div className="grid w-full items-center gap-10 md:grid-cols-[auto_minmax(0,1fr)] md:gap-12 xl:gap-16">
+                <Portrait />
 
-          <StaticOnly>
+                <div className="text-center md:text-left">
+                  <h1 className="font-serif text-[clamp(3.5rem,7vw,6rem)] leading-[0.95] tracking-tight text-foreground">
+                    Hey, I&apos;m <em>Max</em>
+                  </h1>
+                  <p className="mx-auto mt-6 max-w-xl text-lg leading-relaxed text-subtle-foreground md:mx-0 md:text-xl">
+                    Indie hacker, former electronic music producer, occasional
+                    YouTuber.
+                  </p>
+
+                  <SocialLinks className="mt-8 justify-center md:justify-start" />
+
+                  <a
+                    href="#services"
+                    className="group mt-8 inline-flex h-12 items-center gap-2 rounded-[0.25rem] bg-primary px-6 text-base font-medium text-primary-foreground transition hover:bg-primary/80 focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+                  >
+                    View my work
+                    <ArrowRight
+                      aria-hidden="true"
+                      className="size-4 transition-transform group-hover:translate-x-0.5"
+                    />
+                  </a>
+                </div>
+              </div>
+            </section>
+
+            <Section id="activity" title="Recent activity">
+              {activity}
+            </Section>
+
             <Section id="services" title="Professional services">
               <ServiceCards />
             </Section>
-          </StaticOnly>
 
-          <Section id="projects" title="SaaS projects">
-            <SaasCards tracks={tracks} />
-          </Section>
+            <Section id="projects" title="SaaS projects">
+              <SaasCards />
+            </Section>
 
-          <Section id="creative" title="Creative">
-            <Subheading>Videos</Subheading>
-            <CreativeCards />
+            <Section id="creative" title="Creative">
+              <Subheading>Videos</Subheading>
+              {videos}
 
-            <StaticOnly>
               <Subheading className="mt-12">Music</Subheading>
               <MusicPlayer tracks={tracks} />
-            </StaticOnly>
-          </Section>
+            </Section>
 
-          <Section id="goals" title="Goals">
-            <Goals />
-          </Section>
-        </main>
+            <Section id="goals" title="Goals">
+              <Goals />
+            </Section>
+          </main>
 
-        <footer className="mx-auto max-w-5xl px-6 pb-10 sm:px-10 lg:hidden">
-          <Colophon className="border-t border-border pt-8" />
-        </footer>
+          <footer className="mx-auto max-w-5xl px-6 pb-10 sm:px-10 lg:hidden">
+            <Colophon className="border-t border-border pt-8" />
+          </footer>
+        </div>
       </div>
-    </div>
+    </PortfolioView>
   );
 }
 

@@ -13,7 +13,7 @@ const stages = [
   ["lid", 0.85, 1, -0.24, 0.38, 0],
 ] as const;
 
-export function assembly(model: THREE.Group, scene: THREE.Scene) {
+export function assembly(model: THREE.Group, scene: THREE.Object3D) {
   // Keep a faint outline of the destination while parts move into place.
   const guide = model.clone();
   const wash = new THREE.MeshBasicMaterial({

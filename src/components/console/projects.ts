@@ -1,55 +1,37 @@
-import viewlio from "@/assets/work/viewlio.webp";
-import metrics from "@/assets/work/prettymetrics.webp";
-import until from "@/assets/work/until-then.webp";
-import reel from "@/assets/work/reelestate.webp";
-import alarm from "@/assets/work/get-out-of-bed.webp";
-
 export const projects = [
   {
     name: "Viewlio",
-    description: "AI analytics for YouTube creators",
     url: "https://www.viewlio.cc",
-    image: viewlio,
     color: "#2051dc",
     highlight: "#76caff",
   },
   {
     name: "The Marketing Arena",
-    description: "Marketing, as a game",
     url: "https://www.themarketingarena.cc",
-    image: null,
     color: "#3c1364",
     highlight: "#c362ff",
   },
   {
     name: "Pretty Metrics",
-    description: "Shareable revenue charts",
     url: "https://www.prettymetrics.cc",
-    image: metrics,
     color: "#7431df",
     highlight: "#fd99da",
   },
   {
     name: "UntilThen",
-    description: "Event time capsules",
     url: "https://www.until-then.cc",
-    image: until,
     color: "#008070",
     highlight: "#a8ec83",
   },
   {
     name: "ReelEstate",
-    description: "AI video for estate agents",
     url: "https://reelestate.cc",
-    image: reel,
     color: "#b7283e",
     highlight: "#ff9479",
   },
   {
     name: "Get Out Of Bed",
-    description: "Alarm clock for Android",
     url: "https://getoutofbed.app",
-    image: alarm,
     color: "#e9540d",
     highlight: "#ffda45",
   },
@@ -57,7 +39,6 @@ export const projects = [
 
 export const number = (index: number) => String(index + 1).padStart(2, "0");
 
-// Shared artwork for the 3D cartridge and the accessible fallback.
 export function sticker(index: number) {
   const { color, highlight } = projects[index];
   const mark = [

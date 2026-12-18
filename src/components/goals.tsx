@@ -52,12 +52,15 @@ function StaticGoal() {
   );
 }
 
+export function assemblyProgress(preview: number | null) {
+  return preview === null ? 1 : preview / (preview < 0 ? -START : TARGET);
+}
+
 function PianoGoal() {
   const [status, setStatus] = useState<PianoStatus>("loading");
   const [preview, setPreview] = useState<number | null>(null);
   // Outside a preview, always show the completed goal.
-  const progress =
-    preview === null ? 1 : preview / (preview < 0 ? -START : TARGET);
+  const progress = assemblyProgress(preview);
 
   if (status === "unavailable") return <StaticGoal />;
 
@@ -78,7 +81,7 @@ function PianoGoal() {
  * gold, debt still owed is red and what is left to save is empty. A marker
  * under the bar shows £0, where the debt is cleared and the saving starts.
  */
-function Progress({
+export function Progress({
   preview,
   scrub,
 }: {

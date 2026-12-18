@@ -6,7 +6,7 @@ import { GitHubMark } from "@/components/marks";
 import {
   GITHUB_PROFILE,
   GITHUB_USER,
-  getContributions,
+  type Contributions,
   type Day,
   type Level,
 } from "@/lib/github";
@@ -95,9 +95,11 @@ function monthLabels(weeks: (Day | null)[][]) {
   return labels;
 }
 
-export async function GitHubActivity() {
-  const contributions = await getContributions();
-
+export function GitHubActivity({
+  contributions,
+}: {
+  contributions: Contributions | null;
+}) {
   const profile = (
     <a
       href={GITHUB_PROFILE}

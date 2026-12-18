@@ -45,34 +45,39 @@ function Disc({ cover }: { cover: string | null }) {
   );
 }
 
+// The last 160 ms are spent fully inside the drive. Running the same
+// timeline backwards gives the player a silent beat before ejection.
+const travel = 1.14;
+const end = travel + 0.16;
+
 // One drive. If the listener changes tracks mid-flight, reverse the old
 // disc first so two discs can never enter the same slot together.
 export function Discs({
   layout,
   tracks,
   loaded,
+  onReady,
   reduced,
 }: {
   layout: Layout;
   tracks: Track[];
   loaded: number | null;
+  onReady: (index: number | null) => void;
   reduced: MediaQueryList;
 }) {
   const groups = useRef<(Group | null)[]>([]);
   const active = useRef<number | null>(null);
-  const progress = useRef(0);
+  const elapsed = useRef(0);
   useFrame(({ invalidate }, delta) => {
-    if (reduced.matches) {
-      active.current = loaded;
-      progress.current = loaded === null ? 0 : 1;
-    }
-    if (!progress.current) active.current = loaded;
-    const direction = active.current === loaded && loaded !== null ? 1 : -1;
-    const t = (progress.current = MathUtils.clamp(
-      progress.current + (direction * Math.min(0.065, delta)) / 1.14,
-      0,
-      1,
-    ));
+    const previous = elapsed.current;
+    if (previous === 0) active.current = loaded;
+    const inserting = active.current === loaded && loaded !== null;
+    const dt = Math.min(0.065, delta);
+    let time = MathUtils.clamp(previous + (inserting ? dt : -dt), 0, end);
+    // Skip only the motion, preserving the short pause in the drive.
+    if (reduced.matches && time < travel) time = inserting ? travel : 0;
+    elapsed.current = time;
+    const t = Math.min(time / travel, 1);
     const approach = MathUtils.smoothstep(t, 0, 0.69);
     const insert = MathUtils.smoothstep(t, 0.69, 1);
     const [x, y, z] = layout.drive;
@@ -89,7 +94,9 @@ export function Discs({
       );
       group.rotation.set(-Math.PI / 2 + 0.83 * arc, 0, i * 1.7 + flight * 2.4);
     });
-    if (active.current !== loaded || (loaded !== null && t < 1)) invalidate();
+    if (time === end && previous < end) onReady(active.current);
+    if (time < end && previous === end) onReady(null);
+    if (active.current !== loaded || (inserting && time < end)) invalidate();
   });
   return tracks.map((track, i) => (
     <group
