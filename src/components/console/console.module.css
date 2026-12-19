@@ -129,6 +129,9 @@ body:has(.frame) {
     transform: scale(0.96);
   }
 }
+.monitor::backdrop {
+  background: transparent;
+}
 .monitor nav {
   gap: 24px;
   min-height: 68px;
@@ -496,7 +499,6 @@ body:has(.room[data-busy="true"]) {
 }
 .dock button:hover,
 .branding button:hover,
-.action:hover,
 .closeScan:hover {
   background: #39364c;
 }
@@ -533,7 +535,7 @@ body:has(.room[data-busy="true"]) {
 .hotspots > *:is(:hover, :focus-visible) span {
   opacity: 1;
 }
-.about,
+.scans,
 .savings {
   background: var(--glass);
   border: var(--line);
@@ -547,25 +549,19 @@ body:has(.room[data-busy="true"]) {
   animation: power 0.25s ease-out;
   backdrop-filter: blur(18px);
 }
-.about {
+.scans {
   right: 7%;
   top: 50%;
   translate: 0 -50%;
 }
-.about {
+.scans {
   width: min(410px, 44vw);
 }
-.about h2,
 .savings h2 {
-  font: 400 clamp(28px, 3vw, 48px)/1.1 var(--font-serif);
+  font-family: var(--font-serif);
+  font-weight: 400;
+  line-height: 1.1;
 }
-.about p {
-  font-size: 17px;
-  line-height: 1.65;
-  color: #f6ddcd;
-  margin: 12px 0 22px;
-}
-.action,
 .closeScan {
   display: flex;
   align-items: center;
@@ -573,17 +569,45 @@ body:has(.room[data-busy="true"]) {
   padding: 10px 17px;
   border-radius: 999px;
   font-size: 14px;
-  background: #ffe5bd;
-  color: #231937;
-  margin-top: 24px;
-}
-.closeScan {
-  background: none;
-  color: inherit;
   margin: 0 0 10px auto;
 }
-.action:hover {
-  color: #fff;
+.note {
+  position: absolute;
+  aspect-ratio: 5/6;
+  pointer-events: none;
+}
+.note button,
+.note a {
+  pointer-events: auto;
+}
+.note button {
+  position: absolute;
+  left: 62%;
+  top: 10.2%;
+  width: 36.5%;
+  height: 37%;
+  rotate: 0.103rad;
+}
+.note nav {
+  position: absolute;
+  inset: 84.9% 0 0;
+  display: grid;
+  grid-template-columns: 315fr 160fr 325fr;
+}
+.note button:is(:hover, :focus-visible) {
+  box-shadow: 0 0 12px 3px #508cf8;
+}
+.note a {
+  position: relative;
+}
+.note a:is(:hover, :focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: 71% 11% auto;
+  height: 3px;
+  transform: rotate(-2deg);
+  background: #245bc3;
+  border-radius: 50%;
 }
 .savings {
   bottom: calc(var(--edge) + 77px);
@@ -684,7 +708,7 @@ body:has(.room[data-busy="true"]) {
   .pan {
     bottom: 126px;
   }
-  .about,
+  .scans,
   .savings {
     max-height: calc(100dvh - 205px);
   }
@@ -706,30 +730,13 @@ body:has(.room[data-busy="true"]) {
     top: 76px;
     font-size: 12px;
   }
-  .about {
+  .scans {
     width: min(92vw, 460px);
     right: auto;
     left: 50%;
     top: auto;
     bottom: 125px;
     translate: -50% 0;
-  }
-  .about p {
-    margin: 6px 0 14px;
-    font-size: 14px;
-    line-height: 1.45;
-  }
-  .about ul {
-    float: left;
-  }
-  .about ul a {
-    width: 37px;
-    height: 37px;
-  }
-  .action {
-    margin: 0 0 0 auto;
-    padding: 9px 13px;
-    font-size: 13px;
   }
 }
 @media (max-width: 540px) {
@@ -775,7 +782,7 @@ body:has(.room[data-busy="true"]) {
     max-width: 16vw;
   }
   .savings,
-  .about {
+  .scans {
     max-height: calc(100dvh - 122px);
     padding: 12px;
   }
@@ -791,101 +798,103 @@ body:has(.room[data-busy="true"]) {
     margin: 0;
   }
 }
-.lcd {
+.tv {
   position: absolute;
   z-index: 3;
   left: 50%;
-  translate: -50% 0;
-  container-type: inline-size;
-  color: #f8ecd8;
 }
-.lcd iframe,
-.standby {
+.tv nav > *,
+.tube {
+  position: absolute;
+  translate: -50% -50%;
+}
+.tv nav > * {
+  touch-action: manipulation;
+  border-radius: 5px;
+}
+.tv nav > :focus-visible {
+  outline: 2px solid #82cbff;
+}
+.tv nav > button:disabled {
+  background: #100f2259;
+  cursor: default;
+}
+.tube {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  container-type: inline-size;
+  border-radius: 5% / 9%;
+  background: transparent;
+  color: #fff1dc;
+}
+.tube iframe {
+  display: block;
   width: 100%;
   height: 100%;
   border: none;
 }
-.standby {
-  background:
-    repeating-linear-gradient(#18264e22 0px 2px, #0b0c1a44 2px 4px),
-    radial-gradient(ellipse at 50% 100%, #692e53, #252253 55%, #101124);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 1.75cqw;
-  font: bold 3.6cqw monospace;
+.watch {
+  cursor: pointer;
 }
-.standby small {
-  font-size: 2.8cqw;
-  letter-spacing: 0.14em;
-  color: #ffbe87;
+.watch:is(:hover, :focus-visible) {
+  box-shadow: inset 0 0 28px #8edfff;
+  outline: 2px solid #beebff;
+  outline-offset: -5px;
+  border-radius: 5% / 9%;
 }
-.standby > div {
-  width: 15cqw;
-  aspect-ratio: 1;
-  background-size: cover;
-  box-shadow: 0 0 0 2px #fff3;
-  image-rendering: pixelated;
-}
-.standby span {
-  max-width: 92%;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: 3.3cqw;
-  color: #ffdfbd;
-}
-.standby strong {
-  font-size: 5.2cqw;
-  line-height: 1;
-}
-.standby a,
-.standby button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid #ffc086;
-  color: #ffd9ac;
-  background: #201e39;
-  padding: 1.6cqw 3cqw;
-}
-.lcd nav {
-  display: grid;
-  grid-template-columns: 1fr 1fr 2.4fr 1.8fr;
-  gap: 1.4cqw;
+.watch,
+.tube a {
   position: absolute;
-  top: 104%;
-  width: 100%;
-  height: 18%;
-  font: 700 clamp(11px, 3.3cqw, 20px) monospace;
+  inset: 0;
 }
-.lcd nav > * {
-  color: #161832;
-  background: #cec4b7;
-  box-shadow:
-    inset 0 2px #fffa,
-    0 3px #8e7b77,
-    0 6px #10101e;
-  border-radius: 4px;
+.tube a span,
+.tuning {
+  position: absolute;
+  left: 5.7%;
+  top: 78%;
+  translate: 0 -50%;
+  min-width: 26%;
+  min-height: 17%;
+  justify-content: center;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 1cqw;
+  gap: 0.45em;
+  font: bold clamp(12px, 3.6cqw, 24px) monospace;
+  color: white;
+  background: #bb2436;
+  white-space: nowrap;
+  padding: 0.64em 1em;
+  border-radius: 0.6em;
+  box-shadow: 0 3px #5d152c;
 }
-.lcd nav svg {
-  width: 4cqw;
-  height: 4cqw;
+.tube a:is(:hover, :focus-visible) span {
+  background: #e63248;
+  outline: 2px solid white;
 }
-.lcd nav button:last-child {
-  background: #ff985e;
+.tube:has(iframe) {
+  background: #101125;
 }
-.lcd nav button:disabled {
-  opacity: 0.55;
+.tube::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(#11132f14 0 1px, transparent 1px 3px);
+  box-shadow: inset 0 0 20px #110f2555;
 }
-.lcd :is(button:enabled, a):is(:hover, :focus-visible) {
-  outline: 2px solid #98deff;
-  box-shadow: 0 0 12px #1667ff;
+.tube iframe {
+  animation: tune 0.24s ease-out;
+}
+@keyframes tune {
+  from {
+    opacity: 0;
+    filter: grayscale(1) brightness(2);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+  }
 }
 .cityTitle {
   position: absolute;

@@ -1,5 +1,6 @@
 import {
   Canvas,
+  createPortal,
   useFrame,
   useThree,
   extend,
@@ -20,11 +21,11 @@ import { display } from "./display";
 import { sticker, projects } from "./projects";
 import { Block } from "./shapes";
 import { Discs } from "./discs";
-import { Camcorder } from "./camcorder";
-import { playbackShot } from "./tapes";
+import { Television } from "./television";
 import { City } from "./city";
 import { Pixels } from "./pixels";
 import type { StudioState } from "./studio";
+import { Paper } from "./paper";
 import { Room } from "./room";
 import type { Layout } from "./placement";
 
@@ -36,6 +37,7 @@ type Props = {
   index: number;
   font: string;
   inserted: boolean;
+  starting: boolean;
   onArrival: (view: View) => void;
   onDock: () => void;
   onReady: (ready: boolean) => void;
@@ -316,6 +318,7 @@ function Hardware({
   hover,
   font,
   inserted,
+  starting,
   onDock,
   onRest,
   onArrival,
@@ -324,13 +327,13 @@ function Hardware({
   const journey = useRef({
     view: studio.view,
     start: initial,
+    startFlight: 0,
     current: initial,
     time: 1,
   });
   const carts = useRef<(Group | null)[]>([]);
   const deckScale = layout.compact ? 0.71 : 0.81;
   const progress = useRef(0);
-  const tapeProgress = useRef(0);
   const wake = useThree((state) => state.invalidate);
   const reduced = useMemo(
     () => window.matchMedia("(prefers-reduced-motion: reduce)"),
@@ -388,32 +391,23 @@ function Hardware({
     if (trip.view !== studio.view) {
       trip.view = studio.view;
       trip.start = trip.current;
+      trip.startFlight = studio.city?.progress ?? 0;
       trip.time = 0;
     }
     const travelling = trip.time < 1;
-    trip.time = still ? 1 : Math.min(1, trip.time + dt / 0.85);
-    trip.current =
-      trip.time === 1
-        ? goal
-        : between(trip.start, goal, smooth(trip.time, 0, 1));
+    const outbound = studio.view === "activity";
+    const duration = studio.city ? 1.58 : 0.85;
+    trip.time = still ? 1 : Math.min(1, trip.time + dt / duration);
+    const flight = lerp(trip.startFlight, Number(outbound), trip.time);
+    studio.city?.move(flight);
+    // The last part of the flight takes place beyond the window frame.
+    const ease = outbound
+      ? smooth(trip.time, 0, 0.75)
+      : smooth(trip.time, 0.25 * trip.startFlight, 1);
+    trip.current = ease === 1 ? goal : between(trip.start, goal, ease);
     if (trip.time < 1) invalidate();
     else if (travelling) onArrival(studio.view);
-    const { tape, settled } = studio.drive;
-    const before = tapeProgress.current;
-    const loading = tape && tape.phase !== "ejecting";
-    const time = (tapeProgress.current = !tape
-      ? 0
-      : still
-        ? Number(loading)
-        : MathUtils.clamp(before + (loading ? dt : -dt) / 1.95, 0, 1));
-    if (tape && time !== before) {
-      if (time === 1 || time === 0) settled(time === 1);
-      else invalidate();
-    }
-    const pose =
-      time > 0.66
-        ? between(trip.current, playbackShot(layout), smooth(time, 0.66, 1))
-        : trip.current;
+    const pose = trip.current;
     const look = new Vector3(...pose.focus);
     look.lerp(
       new Vector3(
@@ -441,7 +435,7 @@ function Hardware({
     if (moving) invalidate();
   });
   return (
-    <group visible={!studio.city}>
+    <group>
       <hemisphereLight
         args={[
           studio.night ? "#7897ff" : "#afccff",
@@ -487,7 +481,8 @@ function Hardware({
         distance={20}
         color="#ff9e59"
       />
-      <Camcorder tape={studio.drive.tape} progress={tapeProgress} />
+      <Television index={studio.channel} pressed={studio.pressed} />
+      <Paper layout={layout} reading={studio.view === "about"} />
       <Room layout={layout} studio={studio} />
       <group name="player" position={[layout.monitor[0], 0, layout.monitor[2]]}>
         <AudioRack
@@ -496,7 +491,7 @@ function Hardware({
         />
       </group>
       <group name="desk" position={layout.monitor} scale={monitorScale}>
-        <Monitor font={font} active={inserted ? index : hover} />
+        <Monitor font={font} active={starting ? index : hover} />
       </group>
       <Discs
         layout={layout}
@@ -537,10 +532,14 @@ export default function Scene(props: Props) {
       <color attach="background" args={["#181426"]} />
       <Suspense fallback={null}>
         <Hardware {...props} />
-        {props.studio.city && (
-          <City clock={props.studio.city} night={props.studio.night} />
-        )}
+        {props.studio.city &&
+          createPortal(
+            <City city={props.studio.city} night={props.studio.night} />,
+            props.studio.city.scene,
+          )}
         <Pixels
+          reading={["about", "videos"].includes(props.studio.view)}
+          city={props.studio.city}
           onReady={props.onReady}
           highlight={
             props.inserted

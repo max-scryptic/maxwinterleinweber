@@ -14,15 +14,14 @@ import {
 } from "lucide-react";
 import { StudioLoader } from "../scene-loader";
 import Scene from "./scene";
+import { outside, type Outside } from "./city";
 import { timeline } from "./city-layout";
 import { CityControls } from "./city-controls";
-import type { Tape } from "./tapes";
 import { VideoControls } from "./video-controls";
 import { Spinner } from "../ui/spinner";
 import {
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -50,9 +49,46 @@ import {
 } from "./placement";
 import styles from "./console.module.css";
 
-type Stage = "idle" | "loading" | "playing" | "ejecting";
+type Stage = "idle" | "loading" | "playing" | "dissolving" | "ejecting";
 
-function Screen({ index, eject }: { index: number; eject: () => void }) {
+// A repeating Bayer pattern reveals the live CRT underneath the website.
+// Masking the dialog also works for cross-origin frames without reading them.
+function dissolveFrames() {
+  const order = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  const tile = document.createElement("canvas");
+  const pixel = 6;
+  tile.width = tile.height = 4 * pixel;
+  const c = tile.getContext("2d")!;
+  return Array.from({ length: 25 }, (_, i) => {
+    c.clearRect(0, 0, tile.width, tile.height);
+    // Stagger the fades so adjacent blocks overlap instead of blinking off.
+    order.forEach((rank, cell) => {
+      c.globalAlpha = Math.min(1, Math.max(0, (rank + 9 - i) / 9));
+      c.fillRect(
+        (cell % 4) * pixel,
+        Math.floor(cell / 4) * pixel,
+        pixel,
+        pixel,
+      );
+    });
+    return {
+      maskImage: "url(" + tile.toDataURL() + ")",
+      opacity: 1 - (i / 24) ** 3,
+    };
+  });
+}
+
+function Screen({
+  index,
+  eject,
+  dissolving,
+  onDissolved,
+}: {
+  index: number;
+  eject: () => void;
+  dissolving: boolean;
+  onDissolved: () => void;
+}) {
   const project = projects[index];
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -60,9 +96,20 @@ function Screen({ index, eject }: { index: number; eject: () => void }) {
     element.showModal();
     return () => element.close();
   }, []);
+  useLayoutEffect(() => {
+    if (!dissolving) return;
+    const animation = dialog.current!.animate(dissolveFrames(), {
+      duration: 520,
+      fill: "forwards",
+      easing: "ease-in-out",
+    });
+    animation.onfinish = onDissolved;
+    return () => animation.cancel();
+  }, [dissolving, onDissolved]);
   return (
     <dialog
       ref={dialog}
+      inert={dissolving}
       onCancel={(e) => {
         e.preventDefault();
         eject();
@@ -87,12 +134,14 @@ function Screen({ index, eject }: { index: number; eject: () => void }) {
 }
 
 export function Console({ pixelFont, tracks, days }: StudioProps) {
-  const [tape, setTape] = useState<Tape | null>(null);
+  const [video, setVideo] = useState<number | null>(null);
+  const [channel, setChannel] = useState(0);
+  const [pressed, setPressed] = useState<string | null>(null);
   const [view, setView] = useState<View>("room");
   const pending = useRef<DeskSelection | null>(null);
   const [arrived, setArrived] = useState<View>("room");
   const inCity = view === "activity" && arrived === view;
-  const city = useMemo(() => (inCity ? timeline(days) : null), [inCity, days]);
+  const [city, setCity] = useState<Outside | null>(null);
   const [preview, scrub] = useState<number | null>(null);
   const [pan, setPan] = useState<number | null>(null);
   const [angle, setAngle] = useState(0);
@@ -137,7 +186,8 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
   const [layout, setLayout] = useState(() => arrangement(1, 1));
   const [hover, setHover] = useState<number | null>(null);
   const busy = stage !== "idle";
-  const inserted = stage === "loading" || stage === "playing";
+  const inserted = busy && stage !== "ejecting";
+  const beginPullback = useCallback(() => setStage("ejecting"), []);
 
   useEffect(() => {
     const observer = new ResizeObserver(([{ contentRect }]) => {
@@ -264,15 +314,18 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
     (next: View) => {
       if (busy) return;
       pending.current = null;
-      setTape(null);
+      setVideo(null);
+      setPressed(null);
       setGear(null);
       setGlow(null);
       setHover(null);
       scrub(null);
       setAngle(0);
+      if (next === "activity")
+        setCity((previous) => previous ?? outside(timeline(days)));
       setView(next);
     },
-    [busy],
+    [busy, days],
   );
   useEffect(() => {
     function escape(event: KeyboardEvent) {
@@ -281,13 +334,12 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
         !event.defaultPrevented &&
         !document.querySelector("dialog[open]")
       ) {
-        if (tape?.phase === "playing") ejectTape();
-        else go("room");
+        go(video === null ? "room" : "videos");
       }
     }
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [go, tape]);
+  }, [go, video]);
 
   function rest() {
     setStage("idle");
@@ -307,7 +359,7 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
       "(prefers-reduced-motion: reduce)",
     ).matches;
     if (instant && busy) rest();
-    else setStage(busy ? "ejecting" : instant ? "playing" : "loading");
+    else setStage(busy ? "dissolving" : instant ? "playing" : "loading");
     click(!busy);
   }
 
@@ -315,21 +367,13 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
   // elsewhere during the trip cancels the queued selection.
   function arrive(destination: View) {
     setArrived(destination);
+    if (destination !== "activity") setCity(null);
     const selection = pending.current;
     if (!selection) return;
     pending.current = null;
-    if (selection.kind === "tape") {
-      if (destination === "videos")
-        setTape({ index: selection.index, phase: "loading" });
-      return;
-    }
     if (destination !== "desk") return;
     if (selection.kind === "cd") music(0, selection.index);
     else toggle(selection.index);
-  }
-
-  function ejectTape() {
-    setTape((old) => (old ? { ...old, phase: "ejecting" } : null));
   }
 
   function advance(step: number) {
@@ -345,7 +389,9 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
   return (
     <div className={styles.room} data-busy={busy}>
       {!ready && <StudioLoader />}
-      {ready && !busy && <Navigation view={view} go={go} />}
+      {ready && !busy && (
+        <Navigation view={view} go={go} watching={video !== null} />
+      )}
       <div className={styles.header} hidden={busy || !ready} inert={busy}>
         {ready && track !== null ? (
           <button
@@ -435,13 +481,8 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
               <Scene
                 studio={{
                   city,
-                  drive: {
-                    tape,
-                    settled: (loaded) =>
-                      setTape((old) =>
-                        old && loaded ? { ...old, phase: "playing" } : null,
-                      ),
-                  },
+                  channel,
+                  pressed,
                   days,
                   view,
                   pan: shift,
@@ -463,6 +504,7 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
                 onReady={setReady}
                 index={index}
                 inserted={inserted}
+                starting={stage === "loading"}
                 font={pixelFont}
                 onDock={() => setStage("playing")}
                 onRest={rest}
@@ -470,28 +512,20 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
             )}
           </div>
         </div>
-        {ready &&
-          (view === "room" || (view === "videos" && !tape)) &&
-          arrived === view && (
-            <Hotspots
-              layout={layout}
-              videoView={view === "videos"}
-              pan={shift}
-              highlight={setGlow}
-              go={go}
-              tracks={tracks}
-              track={track}
-              insert={(selection) => {
-                if (view === "videos") {
-                  setGlow(null);
-                  setTape({ index: selection.index, phase: "loading" });
-                } else {
-                  go(selection.kind === "tape" ? "videos" : "desk");
-                  pending.current = selection;
-                }
-              }}
-            />
-          )}
+        {ready && view === "room" && arrived === view && (
+          <Hotspots
+            layout={layout}
+            pan={shift}
+            highlight={setGlow}
+            go={go}
+            tracks={tracks}
+            track={track}
+            insert={(selection) => {
+              go("desk");
+              pending.current = selection;
+            }}
+          />
+        )}
         {atDesk && (
           <section
             className={styles.targets}
@@ -648,18 +682,24 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
           </>
         )}
       </div>
-      {city && <CityControls clock={city} />}
-      {tape?.phase === "playing" && (
+      {inCity && city && <CityControls clock={city.clock} />}
+      {view === "videos" && (
         <VideoControls
+          video={video}
+          watch={setVideo}
+          tune={setChannel}
+          press={setPressed}
           sound={sound}
-          index={tape.index}
+          index={channel}
+          visible={arrived === "videos"}
+          highlight={setGlow}
           layout={layout}
-          eject={ejectTape}
-          onPlay={() => player.current?.pause()}
+          back={() => go("room")}
+          player={player}
         />
       )}
       {ready && arrived === view && !busy && (
-        <Details view={view} preview={preview} scrub={scrub} />
+        <Details layout={layout} view={view} preview={preview} scrub={scrub} />
       )}
       <dialog
         ref={controls}
@@ -727,7 +767,14 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
           </div>
         </div>
       </dialog>
-      {stage === "playing" && <Screen index={index} eject={() => toggle()} />}
+      {(stage === "playing" || stage === "dissolving") && (
+        <Screen
+          index={index}
+          eject={() => toggle()}
+          dissolving={stage === "dissolving"}
+          onDissolved={beginPullback}
+        />
+      )}
     </div>
   );
 }

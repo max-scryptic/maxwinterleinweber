@@ -3,7 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Armchair,
-  Camera,
+  Tv,
   ChartNoAxesColumn,
   Monitor,
   Piano,
@@ -12,14 +12,21 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Portrait } from "../portrait";
-import { SocialLinks } from "../social-links";
+import { profiles } from "../social-links";
 import { Progress } from "../goals";
-import { channels } from "@/lib/channels";
-import { cassettes } from "./tapes";
 import type { Track } from "@/lib/music";
 import { discPosition, type Layout, type Point } from "./placement";
 import { projects } from "./projects";
-import { maxAt, tripodAt, project, shot, type View } from "./views";
+import {
+  notePose,
+  noteTilt,
+  paperWidth,
+  maxAt,
+  television,
+  project,
+  shot,
+  type View,
+} from "./views";
 import styles from "./console.module.css";
 
 const stations = [
@@ -27,21 +34,29 @@ const stations = [
   ["about", "About", UserRound],
   ["activity", "GitHub", ChartNoAxesColumn],
   ["desk", "Desk", Monitor],
-  ["videos", "Videos", Camera],
+  ["videos", "Videos", Tv],
   ["piano", "Piano", Piano],
 ] as const;
 
 type Navigate = (view: View) => void;
 
-export function Navigation({ view, go }: { view: View; go: Navigate }) {
+export function Navigation({
+  view,
+  go,
+  watching,
+}: {
+  view: View;
+  go: Navigate;
+  watching: boolean;
+}) {
   return (
     <>
       <div className={styles.branding}>
         {view === "room" ? (
           <h1>Max Winter-Leinweber</h1>
         ) : (
-          <button onClick={() => go("room")}>
-            <ArrowLeft size={17} /> Back to room
+          <button onClick={() => go(watching ? "videos" : "room")}>
+            <ArrowLeft size={17} /> {watching ? "Channels" : "Back to room"}
           </button>
         )}
       </div>
@@ -92,7 +107,7 @@ export function PanHint({
 }
 
 export type DeskSelection = {
-  kind: "cartridge" | "cd" | "tape";
+  kind: "cartridge" | "cd";
   index: number;
 };
 
@@ -102,7 +117,6 @@ export function Hotspots({
   tracks,
   track,
   insert,
-  videoView = false,
   go,
   highlight,
 }: {
@@ -111,11 +125,10 @@ export function Hotspots({
   tracks: Track[];
   track: number | null;
   insert: (selection: DeskSelection) => void;
-  videoView?: boolean;
   go: Navigate;
   highlight: (name: string | null) => void;
 }) {
-  const pose = shot(videoView ? "videos" : "room", layout, pan);
+  const pose = shot("room", layout, pan);
   function place(point: Point, width: number, height: number, angle = 0) {
     const [x, y] = project(pose, point);
     return {
@@ -136,12 +149,6 @@ export function Hotspots({
     ],
     ["desk", "Projects and music", "desk", place([0, 1.3, 2], 15, 9, -0.14)],
     ["piano", "Grand piano", "piano", place([18, 1, 7], 17.4, 12.4, -0.23)],
-    [
-      "videos",
-      "YouTube channels",
-      "videos",
-      place([tripodAt[0], 0, tripodAt[2]], 5.2, 10.5),
-    ],
     ["about", "About Max", "about", place([maxAt[0], 1, maxAt[2]], 4.6, 12.7)],
   ] as const;
   function glow(name: string) {
@@ -163,12 +170,7 @@ export function Hotspots({
   ) {
     // Avoid invisible tab stops in the part of the room outside the viewport.
     if (style.left < 0 || style.left > layout.width) return null;
-    const name =
-      selection.kind === "tape"
-        ? "tape"
-        : selection.kind === "cd"
-          ? "disc"
-          : "cart";
+    const name = selection.kind === "cd" ? "disc" : "cart";
     const object = name + "-" + selection.index;
     return (
       <button
@@ -182,19 +184,7 @@ export function Hotspots({
       </button>
     );
   }
-  const tapes = cassettes.map(({ at }, index) =>
-    item(
-      { kind: "tape", index },
-      "Load " + channels[index].name,
-      place(at, 2.01, 1.48),
-    ),
-  );
-  if (videoView)
-    return (
-      <section aria-label="Choose a YouTube tape" className={styles.hotspots}>
-        {tapes}
-      </section>
-    );
+  const tv = place(television.at, 6.1, 4.2, -0.09);
   return (
     <div className={styles.hotspots}>
       {areas.map(([id, label, name, style]) => (
@@ -208,7 +198,24 @@ export function Hotspots({
           <span>{label}</span>
         </button>
       ))}
-      {tapes}
+      <button
+        style={place(notePose(layout, false), 2.2, 2.6, -0.16)}
+        {...glow("note")}
+        aria-label="Read Max’s note"
+        onClick={() => go("about")}
+      >
+        <span>About Max</span>
+      </button>
+      {tv.left + tv.width / 2 > 12 && (
+        <button
+          aria-label="YouTube TV"
+          {...glow("tv")}
+          style={tv}
+          onClick={() => go("videos")}
+        >
+          <span>YouTube TV</span>
+        </button>
+      )}
       {projects.map(({ name }, index) => {
         const { at, scale, shelf, yaw } = layout.places[index];
         const angle = -Math.atan(
@@ -243,50 +250,63 @@ export function Hotspots({
   );
 }
 
-function About() {
+function About({ layout }: { layout: Layout }) {
   const [inspect, setInspect] = useState(false);
+  const pose = shot("about", layout);
+  const [x, y] = project(pose, notePose(layout, true));
+  if (inspect)
+    return (
+      <section className={styles.scans}>
+        <button className={styles.closeScan} onClick={() => setInspect(false)}>
+          <X size={15} /> Close scans
+        </button>
+        <Portrait />
+      </section>
+    );
   return (
-    <section className={styles.about}>
-      {inspect ? (
-        <>
-          <button
-            className={styles.closeScan}
-            onClick={() => setInspect(false)}
-          >
-            <X size={15} /> Close scans
-          </button>
-          <Portrait />
-        </>
-      ) : (
-        <>
-          <h2>
-            Hey, I’m <em>Max</em>
-          </h2>
-          <p>
-            Indie hacker, former electronic music producer, occasional YouTuber.
-          </p>
-          <SocialLinks />
-          <button className={styles.action} onClick={() => setInspect(true)}>
-            Explore scans
-          </button>
-        </>
-      )}
+    <section
+      className={styles.note}
+      style={{
+        width: pose.unit * paperWidth,
+        left: layout.width / 2 + x,
+        top: layout.height / 2 + y,
+        transform: "translate(-50%,-50%) rotate(" + noteTilt + "rad)",
+      }}
+    >
+      <h2 className="sr-only">Max Winter-Leinweber</h2>
+      <p className="sr-only">
+        Indie hacker, former electronic music producer, occasional YouTuber.
+      </p>
+      <button aria-label="Explore scans" onClick={() => setInspect(true)} />
+      <nav aria-label="Max’s social profiles">
+        {profiles.map(({ platform, href }) => (
+          <a
+            key={platform}
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer me"
+            aria-label={"Max on " + platform}
+          />
+        ))}
+      </nav>
     </section>
   );
 }
 
 export function Details({
+  layout,
   view,
   preview,
   scrub,
 }: {
+  layout: Layout;
   view: View;
   preview: number | null;
   scrub: (value: number | null) => void;
 }) {
   switch (view) {
     case "about":
-      return <About />;
+      return <About layout={layout} />;
     case "piano":
       return (
         <section className={styles.savings} data-theme="dark">

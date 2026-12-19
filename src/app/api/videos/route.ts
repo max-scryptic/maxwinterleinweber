@@ -28,7 +28,7 @@ export async function GET(request: Request) {
       });
     }
   } catch {
-    // The camcorder can still link to the channel when the feed is unavailable.
+    // The TV can still link to the channel when the feed is unavailable.
   }
   return Response.json([], {
     status: 503,

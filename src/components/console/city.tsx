@@ -4,6 +4,7 @@ import {
   Color,
   Group,
   ShaderMaterial,
+  Scene,
   InstancedMesh,
   MathUtils,
   Matrix4,
@@ -135,10 +136,54 @@ function HarborBlocks({ columns, split }: { columns: number; split: number }) {
   );
 }
 
-export function City({ clock, night }: { clock: Timeline; night: boolean }) {
+// Keep the two cameras independent. The city sits behind the studio in the
+// depth buffer, so the frame and furniture pass in front as we approach.
+export function outside(clock: Timeline) {
+  let progress = 0;
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 140);
+  return {
+    clock,
+    scene: new Scene(),
+    camera,
+    frame(
+      width: number,
+      height: number,
+      pitch: number,
+      yaw: number,
+      zoom: number,
+    ) {
+      camera.left = -width / 2;
+      camera.right = width / 2;
+      camera.top = height / 2;
+      camera.bottom = -height / 2;
+      camera.zoom = zoom;
+      camera.rotation.set(-pitch, -yaw, 0, "YXZ");
+      camera.position
+        .set(
+          0,
+          (height <= 540 ? -2 : width <= 850 ? -14 : 18) / camera.zoom,
+          108,
+        )
+        .applyQuaternion(camera.quaternion);
+      camera.position.y += 2.2;
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+    },
+    get progress() {
+      return progress;
+    },
+    move(value: number) {
+      progress = value;
+    },
+  };
+}
+export type Outside = ReturnType<typeof outside>;
+
+export function City({ city, night }: { city: Outside; night: boolean }) {
+  const { clock, camera } = city;
   const { width, height } = useThree((s) => s.size);
   const invalidate = useThree((s) => s.invalidate);
-  const camera = useThree((s) => s.camera) as OrthographicCamera;
+
   const canvas = useThree((s) => s.gl.domElement);
   const { buildings, columns, split } = useMemo(
     () => lots(clock.days),
@@ -157,7 +202,7 @@ export function City({ clock, night }: { clock: Timeline; night: boolean }) {
   const material = useRef<ShaderMaterial>(null);
   const marker = useRef<Group>(null);
   const rotation = useRef(0);
-  const intro = useRef(0);
+
   const progress = useRef(clock.last);
   const matrix = useMemo(() => new Matrix4(), []);
   const rendered = useRef<number | null>(null);
@@ -184,7 +229,7 @@ export function City({ clock, night }: { clock: Timeline; night: boolean }) {
       cursor = new Vector2();
     let drag: { x: number; angle: number; moved: boolean } | null = null;
     function inspect(e: PointerEvent) {
-      if (!blocks.current) return;
+      if (!blocks.current || city.progress < 1) return;
       const r = canvas.getBoundingClientRect();
       cursor.set(
         (2 * (e.clientX - r.left)) / r.width - 1,
@@ -196,6 +241,7 @@ export function City({ clock, night }: { clock: Timeline; night: boolean }) {
       canvas.style.setProperty("cursor", id === undefined ? "grab" : "pointer");
     }
     function down(e: PointerEvent) {
+      if (city.progress < 1) return;
       drag = { x: e.clientX, angle: rotation.current, moved: false };
       canvas.setPointerCapture(e.pointerId);
     }
@@ -237,19 +283,14 @@ export function City({ clock, night }: { clock: Timeline; night: boolean }) {
       canvas.removeEventListener("pointerleave", leave);
       canvas.removeEventListener("pointercancel", cancel);
     };
-  }, [camera, canvas, clock, invalidate]);
-  useFrame(({ camera: activeCamera }, dt) => {
-    const camera = activeCamera as OrthographicCamera;
+  }, [camera, canvas, clock, invalidate, city]);
+  useFrame((_, dt) => {
     const { playing, index, selected } = clock.get();
     const step = Math.min(0.09, dt);
-    intro.current = reduced.matches
-      ? 1
-      : Math.min(1, intro.current + step / 0.97);
-    const fly = MathUtils.smoothstep(intro.current, 0, 1);
-    if (fly < 1) invalidate();
+    const fly = MathUtils.smoothstep(city.progress, 0.37, 1);
     const portrait = width < height * 0.9;
-    const yaw = (portrait ? 1.26 : 0.37) + rotation.current + 0.35 * (1 - fly);
-    const pitch = (portrait ? 0.85 : 0.56) * (0.38 + 0.62 * fly);
+    const yaw = (portrait ? 1.26 : 0.37) + rotation.current + 0.14 * (1 - fly);
+    const pitch = (portrait ? 0.85 : 0.56) * (0.52 + 0.48 * fly);
     const c = Math.abs(Math.cos(yaw)),
       s = Math.abs(Math.sin(yaw));
     const span = columns + 3;
@@ -258,14 +299,7 @@ export function City({ clock, night }: { clock: Timeline; night: boolean }) {
       Math.max(145, height - (height <= 540 ? 168 : width <= 850 ? 365 : 270)) /
         ((span * s + 18 * c) * Math.sin(pitch) + 7 * Math.cos(pitch)),
     );
-    camera.zoom = scale * (1 + 1.6 * (1 - fly));
-    camera.rotation.set(-pitch, -yaw, 0, "YXZ");
-    camera.position
-      .set(0, (height <= 540 ? -2 : width <= 850 ? -14 : 18) / camera.zoom, 58)
-      .applyQuaternion(camera.quaternion);
-    camera.position.y += 2.2;
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld();
+    city.frame(width, height, pitch, yaw, scale * (1 + 1.05 * (1 - fly)));
     if (!blocks.current || !material.current || !marker.current) return;
     if (playing) {
       if (index !== Math.floor(progress.current)) progress.current = index;

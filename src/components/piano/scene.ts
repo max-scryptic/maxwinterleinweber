@@ -2,10 +2,12 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { assembly } from "./assembly";
-import { floorFire } from "./fire";
 import { shadow, signature, studio } from "./studio";
 
-export async function createScene(canvas: HTMLCanvasElement, onReady: () => void) {
+export async function createScene(
+  canvas: HTMLCanvasElement,
+  onReady: () => void,
+) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const { scene: model } = await loader.loadAsync("/piano/grand.glb");
   const renderer = new THREE.WebGLRenderer({
@@ -66,9 +68,6 @@ export async function createScene(canvas: HTMLCanvasElement, onReady: () => void
   });
 
   const assemble = assembly(model, scene);
-  const fire = floorFire();
-  scene.add(fire.flames);
-  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let progress = 1;
   let assembled: number | undefined;
   let cameraDirty = true;
@@ -100,26 +99,21 @@ export async function createScene(canvas: HTMLCanvasElement, onReady: () => void
     if (!frame) frame = requestAnimationFrame(render);
   }
 
-  function render(time: number) {
+  function render() {
     frame = 0;
     if (cameraDirty) {
       fitCamera();
       cameraDirty = false;
     }
-    // All debt values share one empty stage. Only the fire changes.
-    const build = progress < 0 ? -1 : progress;
-    if (build !== assembled) {
-      assemble(build);
-      assembled = build;
-      floor.material.opacity = THREE.MathUtils.smoothstep(build, 0.05, 0.16);
-      stool.material.opacity = THREE.MathUtils.smoothstep(build, 0.69, 0.79);
-      logo.visible = sideLogo.visible = build >= 0.68;
+    if (progress !== assembled) {
+      assemble(progress);
+      assembled = progress;
+      floor.material.opacity = THREE.MathUtils.smoothstep(progress, 0.05, 0.16);
+      stool.material.opacity = THREE.MathUtils.smoothstep(progress, 0.69, 0.79);
+      logo.visible = sideLogo.visible = progress >= 0.68;
       sun.shadow.needsUpdate = true;
     }
-    const heat = Math.max(0, -progress);
-    fire.update(heat, reducedMotion.matches ? 0 : time / 1000);
     renderer.render(scene, camera);
-    if (heat && !reducedMotion.matches) schedule();
   }
 
   function setProgress(value: number) {
@@ -137,7 +131,6 @@ export async function createScene(canvas: HTMLCanvasElement, onReady: () => void
   let pointer: { id: number; x: number; y: number } | undefined;
   const events = new AbortController();
   const options = { signal: events.signal };
-  reducedMotion.addEventListener("change", schedule, options);
   canvas.addEventListener(
     "pointerdown",
     (e) => {
@@ -182,7 +175,7 @@ export async function createScene(canvas: HTMLCanvasElement, onReady: () => void
     if (!width) return;
     renderer.setSize(width, width, false);
     cancelAnimationFrame(frame);
-    render(performance.now());
+    render();
     if (!presented) {
       presented = true;
       onReady();

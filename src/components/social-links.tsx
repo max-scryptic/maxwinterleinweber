@@ -7,7 +7,7 @@ import { InstagramMark, LinkedInMark, XMark } from "@/components/marks";
  * and day to day. The channels and the music are in the creative section
  * further down, which is where they are about rather than who.
  */
-const profiles = [
+export const profiles = [
   {
     platform: "LinkedIn",
     href: "https://www.linkedin.com/in/maxwinter-leinweber/",

@@ -11,6 +11,14 @@ import {
   grandAt,
   grandYaw,
   metre,
+  notePose,
+  noteTilt,
+  paperWidth,
+  studioWindow,
+  television,
+  tvGlass,
+  tvKeys,
+  tvKeyY,
   project,
   right,
   shot,
@@ -106,3 +114,73 @@ for (const [w, h] of screens) {
     }
   });
 }
+
+test("the GitHub shot clears the window frame before the room disappears", () => {
+  for (const [w, h] of screens) {
+    const layout = arrangement(w, h);
+    const { left, paneWidth } = studioWindow(layout);
+    const {
+      unit,
+      focus: [x, y],
+    } = shot("activity", layout);
+    assert.ok(x - w / (2 * unit) > left + paneWidth + 0.13);
+    assert.ok(x + w / (2 * unit) < left + 2 * paneWidth - 0.13);
+    assert.ok(y + h / (2 * unit) < 10.6 - 0.08);
+    assert.ok(y - h / (2 * unit) > television.at[1] + 3.94);
+  }
+});
+
+test("the whole About note fits above the dock", () => {
+  for (const [w, h] of screens) {
+    const layout = arrangement(w, h);
+    const pose = shot("about", layout);
+    const [x, y] = project(pose, notePose(layout, true));
+    const half = (paperWidth * pose.unit) / 2;
+    const top =
+      h / 2 + y - half * (1.2 * Math.cos(noteTilt) + Math.sin(noteTilt));
+    const bottom = h + 2 * y - top;
+    assert.ok(
+      Math.abs(x) + half * (Math.cos(noteTilt) + 1.2 * Math.sin(noteTilt)) <
+        w / 2,
+    );
+    assert.ok(top > 40 && bottom < h - (h < 540 ? 48 : 84), w + " by " + h);
+  }
+});
+
+test("the single CRT aligns one row of controls and the glass with one camera", () => {
+  const {
+    at: [x, y, z],
+    yaw,
+  } = television;
+  const front = (dx, dy, d) => [
+    x + Math.cos(yaw) * dx + Math.sin(yaw) * d,
+    y + dy,
+    z - Math.sin(yaw) * dx + Math.cos(yaw) * d,
+  ];
+  assert.deepEqual(
+    tvKeys.map((key) => key.id),
+    ["previous", "next", "channel", "power"],
+  );
+  for (const [w, h] of screens) {
+    const view = shot("videos", arrangement(w, h));
+    for (const side of [-1, 1]) {
+      const sx = (side * tvGlass.width) / 2,
+        sy = tvGlass.y + (side * tvGlass.height) / 2;
+      const [px, py] = project(view, front(sx, sy, 0.181));
+      assert.ok(
+        Math.abs(px - sx * view.unit) < 1e-6 &&
+          Math.abs(py - view.dy + sy * view.unit) < 1e-6,
+      );
+      assert.ok(Math.abs(px) < w / 2 && Math.abs(py) < h / 2 - 44);
+    }
+    for (const key of tvKeys) {
+      const [px, py] = project(view, front(key.x, tvKeyY, 0.182));
+      assert.ok(
+        Math.abs(px - key.x * view.unit) < 1e-6 &&
+          Math.abs(py - view.dy + tvKeyY * view.unit) < 1e-6,
+      );
+      assert.ok(Math.abs(px) + (key.width * view.unit) / 2 < w / 2);
+      assert.ok(py + 0.42 * view.unit < h / 2 - 44);
+    }
+  }
+});
