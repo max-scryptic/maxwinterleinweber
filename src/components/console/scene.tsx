@@ -8,7 +8,10 @@ import {
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { Suspense, useEffect, useMemo, useRef } from "react";
 import {
+  DoubleSide,
   Group,
+  Mesh,
+  MeshStandardMaterial,
   MathUtils,
   OrthographicCamera,
   SRGBColorSpace,
@@ -23,7 +26,7 @@ import { Discs } from "./discs";
 import { Television } from "./television";
 import { Pixels } from "./pixels";
 import type { StudioState } from "./studio";
-import { NameBadge } from "./name-badge";
+import { Foreground } from "./interior";
 import { Room } from "./room";
 import type { Layout } from "./placement";
 
@@ -322,7 +325,10 @@ function Hardware({
   onArrival,
 }: Props) {
   const initial = shot("room", layout);
+  const foreground = useRef<Group>(null);
   const journey = useRef({
+    startDesk: 0,
+    desk: 0,
     view: studio.view,
     start: initial,
     duration: 0.85,
@@ -395,12 +401,38 @@ function Hardware({
             ? 0.55
             : 0.85;
       trip.view = studio.view;
+      trip.startDesk = trip.desk;
       trip.start = trip.current;
       trip.time = 0;
     }
     const travelling = trip.time < 1;
     trip.time = still ? 1 : Math.min(1, trip.time + dt / trip.duration);
     const ease = smooth(trip.time, 0, 1);
+    // Blend with the camera, including when a move is reversed mid-flight.
+    const desk = lerp(trip.startDesk, Number(studio.view === "desk"), ease);
+    if (desk !== trip.desk) {
+      trip.desk = desk;
+      foreground.current?.traverse((mesh) => {
+        if (!(mesh instanceof Mesh)) return;
+        const material = mesh.material;
+        material.opacity = lerp(
+          1,
+          material.side === DoubleSide ? 0.1 : 0.19,
+          desk,
+        );
+        // Leave the transparent badge art and contact shadows alone. Solid
+        // meshes must stop writing depth or the pixel pass inks their edges.
+        const faded = desk > 0;
+        if (
+          material instanceof MeshStandardMaterial &&
+          material.transparent !== faded
+        ) {
+          material.transparent = faded;
+          material.depthWrite = !faded;
+          material.needsUpdate = true;
+        }
+      });
+    }
     trip.current = ease === 1 ? goal : between(trip.start, goal, ease);
     if (trip.time < 1) invalidate();
     else if (travelling) onArrival(studio.view);
@@ -483,12 +515,9 @@ function Hardware({
         index={studio.channel}
         pressed={studio.pressed}
       />
-      <NameBadge
-        layout={layout}
-        open={studio.view === "badge" || isScan(studio.view)}
-        inspecting={isScan(studio.view)}
-        visible={studio.view !== "desk"}
-      />
+      <group ref={foreground}>
+        <Foreground studio={studio} layout={layout} />
+      </group>
       <Room layout={layout} studio={studio} />
       <group name="player" position={[layout.monitor[0], 0, layout.monitor[2]]}>
         <AudioRack

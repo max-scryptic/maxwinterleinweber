@@ -71,7 +71,41 @@ export type Shot = {
 };
 
 export const roomWidth = 54;
-export const modelAt: Point = [22.3, floor, 20.4];
+export const modelAt: Point = [21.85, floor, 20.4];
+
+// All lettering, brass controls, blocks and pointer targets share this board.
+export function calendarFrame({ width: w, height: h }: Layout) {
+  const compact = w < 810 && w / h < 1.55;
+  return compact
+    ? {
+        compact,
+        width: 7.2,
+        depth: 6.6,
+        top: 0.43,
+        left: -2.36,
+        gridWidth: 5.48,
+        centerZ: 0.045,
+        rowStep: 0.425,
+        headerZ: -2.51,
+        legendZ: 1.88,
+        panelZ: 2.58,
+        arrowX: 2.88,
+      }
+    : {
+        compact,
+        width: 9.2,
+        depth: 4.02,
+        top: 0.43,
+        left: -3.66,
+        gridWidth: 7.77,
+        centerZ: -0.005,
+        rowStep: 0.194,
+        headerZ: -1.415,
+        legendZ: 1.305,
+        panelZ: 1.305,
+        arrowX: 0,
+      };
+}
 export function studioWindow(l: Layout) {
   const left = -25;
   const end = l.compact ? 1.46 : 2.52;
@@ -252,11 +286,15 @@ export function shot(view: View, l: Layout, pan = 0, angle = 0): Shot {
     case "activity": {
       const top = h < 540 ? 51 : 78;
       const bottom = h < 540 ? 60 : w <= 850 ? 126 : 92;
+      const frame = calendarFrame(l);
       return {
-        focus: [modelAt[0], floor + 0.69, modelAt[2]],
-        azimuth: 0.115,
-        pitch: 0.98,
-        unit: Math.min(w / 8.34, Math.max(140, h - top - bottom) / 7.36),
+        focus: [modelAt[0], floor + 0.22, modelAt[2]],
+        azimuth: 0,
+        pitch: 1.28,
+        unit: Math.min(
+          w / (frame.width + 0.47),
+          Math.max(130, h - top - bottom) / (frame.depth + 0.16),
+        ),
         dx: 0,
         dy: (top - bottom) / 2,
       };

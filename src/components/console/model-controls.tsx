@@ -2,8 +2,8 @@ import { useRef } from "react";
 import { GITHUB_PROFILE, GITHUB_USER } from "@/lib/github";
 import {
   contributions,
-  base,
   turnPage,
+  type Cell,
   type Selection,
   type ModelView,
 } from "./model-layout";
@@ -13,16 +13,19 @@ import styles from "./console.module.css";
 
 export function ModelControls({
   model,
+  selected,
   layout,
   change,
   highlight,
 }: {
   model: ModelView;
+  selected?: Cell;
   layout: Layout;
   change: (s: Selection) => void;
   highlight: (name: string | null) => void;
 }) {
-  const { offset, limit, selected, buildings } = model;
+  const { offset, limit, cells, frame: base, step } = model;
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const pose = shot("activity", layout);
   const start = useRef<{ x: number; y: number } | null>(null);
   const suppressClick = useRef(false);
@@ -132,13 +135,37 @@ export function ModelControls({
         }
       }}
     >
-      {buildings.map(({ day, x, z, height, label }, i) => (
+      {cells.map(({ day, x, z, label }, i) => (
         <button
           key={i}
+          ref={(node) => {
+            buttons.current[i] = node;
+          }}
           aria-label={label}
           aria-pressed={selected?.day.date === day.date}
-          style={place(x, z, 0.9, 0.68, height)}
-          {...glow("day-" + i)}
+          tabIndex={
+            (selected ? selected.day === day : i === cells.length - 1) ? 0 : -1
+          }
+          style={place(x, z - base.rowStep * 0.11, step, base.rowStep)}
+          {...glow("day-" + day.date)}
+          onKeyDown={(e) => {
+            const move = {
+              ArrowLeft: -7,
+              ArrowRight: 7,
+              ArrowUp: -1,
+              ArrowDown: 1,
+            }[e.key];
+            if (!move) return;
+            e.preventDefault();
+            const next = cells[i + move];
+            if (
+              next &&
+              (Math.abs(move) === 7
+                ? next.row === cells[i].row
+                : next.column === cells[i].column)
+            )
+              buttons.current[i + move]?.focus({ preventScroll: true });
+          }}
           onClick={() =>
             change({
               offset,
@@ -165,14 +192,24 @@ export function ModelControls({
         aria-label={
           "GitHub profile of " +
           GITHUB_USER +
-          (buildings.length
+          (cells.length
             ? ", " + contributions(model.total) + " over the past year"
             : "")
         }
-        style={place(0, base.panelZ, 4.74, 0.91, 0.1)}
+        style={place(
+          -base.width / 2 + 0.46 + (base.compact ? 1.075 : 0.79),
+          base.headerZ,
+          base.compact ? 2.3 : 1.7,
+          base.compact ? 0.88 : 0.5,
+        )}
         {...glow("github-link")}
       />
-      <output className="sr-only">{selected?.label ?? model.range}</output>
+      <output className="sr-only">
+        {!cells.length
+          ? "Activity unavailable"
+          : (selected?.label ??
+            contributions(model.total) + " over the past year")}
+      </output>
     </section>
   );
 }

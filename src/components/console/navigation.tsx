@@ -18,7 +18,6 @@ import { SavingsControl } from "./savings-control";
 import type { Track } from "@/lib/music";
 import { discPosition, type Layout, type Point } from "./placement";
 import { projects } from "./projects";
-import { base } from "./model-layout";
 import {
   backView,
   isScan,
@@ -36,6 +35,7 @@ import {
   type Shot,
   maxAt,
   modelAt,
+  calendarFrame,
   television,
   project,
   shot,
@@ -276,6 +276,7 @@ export function ModelTarget({
   go: Navigate;
   highlight: (name: string | null) => void;
 }) {
+  const base = calendarFrame(layout);
   const corners = [
     [-1, -1, 1],
     [1, -1, 1],
@@ -286,7 +287,7 @@ export function ModelTarget({
   ].map(([dx, dz, dy]) => {
     const [x, y] = project(pose, [
       modelAt[0] + (dx * base.width) / 2,
-      modelAt[1] + dy * 1.57,
+      modelAt[1] + dy * (base.top + base.rowStep),
       modelAt[2] + (dz * base.depth) / 2,
     ]);
     return [layout.width / 2 + x, layout.height / 2 + y];

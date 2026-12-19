@@ -5,6 +5,7 @@ import { Box3, Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
 import { HEIGHT, roomModel, versionOf } from "@/lib/figure";
 import { assemblyProgress } from "@/lib/piano-goal";
 import type { Layout } from "./placement";
+import { NameBadge } from "./name-badge";
 import { MusicStand } from "./music-stand";
 import { assembly } from "../piano/assembly";
 import { studio as reflections } from "../piano/studio";
@@ -46,10 +47,21 @@ function Max({ studio }: { studio: StudioState }) {
       .set(-center.x, -bounds.min.y, -center.z)
       .multiplyScalar(scale);
     copy.traverse((mesh) => {
-      if (mesh instanceof Mesh) mesh.castShadow = true;
+      if (mesh instanceof Mesh) {
+        mesh.castShadow = true;
+        // Opacity belongs to this instance, never to the cached scan.
+        mesh.material = mesh.material.clone();
+      }
     });
     return copy;
   }, [scene]);
+  useEffect(
+    () => () =>
+      model.traverse((mesh) => {
+        if (mesh instanceof Mesh) mesh.material.dispose();
+      }),
+    [model],
+  );
   return (
     <group
       name="about"
@@ -274,16 +286,30 @@ export function Interior({
       <Decor />
       <MusicStand layout={layout} view={studio.view} preview={studio.preview} />
 
-      <group visible={studio.view !== "desk"}>
-        <Max studio={studio} />
-        <group position={maxAt}>
-          <Contact width={6.4} depth={4.5} />
-        </group>
-      </group>
       <Grand progress={assemblyProgress(studio.preview)} />
-      <group visible={studio.view !== "desk"}>
-        <Seat />
+    </>
+  );
+}
+
+export function Foreground({
+  studio,
+  layout,
+}: {
+  studio: StudioState;
+  layout: Layout;
+}) {
+  return (
+    <>
+      <Max studio={studio} />
+      <NameBadge
+        layout={layout}
+        open={studio.view === "badge" || isScan(studio.view)}
+        inspecting={isScan(studio.view)}
+      />
+      <group position={maxAt}>
+        <Contact width={6.4} depth={4.5} />
       </group>
+      <Seat />
     </>
   );
 }

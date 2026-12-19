@@ -284,7 +284,15 @@ export function Room({
   return (
     <>
       <Window studio={studio} layout={layout} />
-      <Maquette model={studio.model} highlight={studio.highlight} />
+      <Maquette
+        focused={studio.view === "activity"}
+        model={studio.model}
+        active={
+          studio.model.cells.find(
+            (cell) => studio.highlight === "day-" + cell.day.date,
+          ) ?? studio.selectedDay
+        }
+      />
       <Interior studio={studio} layout={layout} />
 
       <Desk layout={layout} />
