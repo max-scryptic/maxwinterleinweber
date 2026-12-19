@@ -12,7 +12,6 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { StudioLoader } from "../scene-loader";
 import Scene from "./scene";
 import { outside, type Outside } from "./city";
 import { timeline } from "./city-layout";
@@ -36,7 +35,7 @@ import {
   Details,
   type DeskSelection,
 } from "./navigation";
-import { OPENING, type VersionId } from "@/lib/figure";
+import { roomModel, rememberModel, type VersionId } from "@/lib/figure";
 import {
   backView,
   isScan,
@@ -140,11 +139,17 @@ function Screen({
   );
 }
 
-export function Console({ pixelFont, tracks, days }: StudioProps) {
+export function Console({
+  pixelFont,
+  tracks,
+  days,
+  ready,
+  onReady,
+}: StudioProps) {
   const [tv, setTv] = useState<TvState>({ mode: "off" });
   const [shutdown, setShutdown] = useState<View | null>(null);
-  const [scan, setScan] = useState<VersionId>(OPENING);
-  const [loadedScan, setLoadedScan] = useState<VersionId>(OPENING);
+  const [scan, setScan] = useState<VersionId>(roomModel);
+  const [loadedScan, setLoadedScan] = useState<VersionId>(scan);
   const watching = tv.mode === "watching";
   const [channel, setChannel] = useState(0);
   const [pressed, setPressed] = useState<string | null>(null);
@@ -160,14 +165,8 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
   const [glow, setGlow] = useState<string | null>(null);
   const night =
     useSyncExternalStore(watchTheme, currentTheme, () => "light") === "dark";
-  const [gear, setGear] = useState<{ name: string; label: string } | null>(
-    null,
-  );
   function highlight(element: HTMLElement) {
-    setGear({
-      name: element.dataset.object ?? "",
-      label: element.ariaLabel ?? "",
-    });
+    setGlow(element.dataset.object ?? null);
   }
   const [light, setLight] = useState(true);
   const touchedKey = useRef<number | null>(null);
@@ -181,13 +180,12 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
   const rack = useRef<HTMLButtonElement>(null);
   const controls = useRef<HTMLDialogElement>(null);
   function openPlayer() {
-    setGear(null);
+    setGlow(null);
     controls.current?.showModal();
   }
   const release = useRef<number | undefined>(undefined);
 
   const [index, select] = useState(0);
-  const [ready, setReady] = useState(false);
   const [sound, setSound] = useState(true);
   const [stage, setStage] = useState<Stage>("idle");
   const [fontReady, setFontReady] = useState(false);
@@ -229,7 +227,7 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
     player.current?.removeAttribute("src");
     player.current?.load();
     controls.current?.close();
-    setGear(null);
+    setGlow(null);
     setTrack(null);
     setFailed(false);
   }
@@ -334,14 +332,10 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
           state.mode === "watching" ? { mode: "channels" } : state,
         );
       setPressed(null);
-      setGear(null);
       setGlow(null);
       setHover(null);
       scrub(null);
-      if (!isScan(next)) {
-        setScan(OPENING);
-        setAngle(0);
-      }
+      if (!isScan(next)) setAngle(0);
       if (next === "activity")
         setCity((previous) => previous ?? outside(timeline(days)));
       setView(next);
@@ -389,7 +383,7 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
 
   function toggle(next = index) {
     if (!busy) {
-      setGear(null);
+      setGlow(null);
       select(next);
       setHover(null);
     }
@@ -427,7 +421,6 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
 
   return (
     <div className={styles.room} data-busy={busy}>
-      {!ready && <StudioLoader />}
       {ready && !busy && <Navigation view={view} go={go} watching={watching} />}
       <div className={styles.header} hidden={busy || !ready} inert={busy}>
         {ready && track !== null ? (
@@ -439,7 +432,7 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
             onPointerEnter={(event) => {
               if (event.pointerType !== "touch") highlight(event.currentTarget);
             }}
-            onPointerLeave={() => setGear(null)}
+            onPointerLeave={() => setGlow(null)}
             onClick={openPlayer}
           >
             {loadingDisc ? (
@@ -538,7 +531,7 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
                   light,
                   playing,
                   note,
-                  highlight: glow ?? gear?.name ?? null,
+                  highlight: glow,
                   track,
                   readyTrack,
                   onDiscReady: setReadyTrack,
@@ -547,7 +540,7 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
                 layout={layout}
                 hover={hover}
                 onArrival={arrive}
-                onReady={setReady}
+                onReady={onReady}
                 index={index}
                 inserted={inserted}
                 starting={stage === "loading"}
@@ -624,11 +617,11 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
                 if (e.pointerType !== "touch")
                   highlight(e.target as HTMLElement);
               }}
-              onPointerOut={() => setGear(null)}
+              onPointerOut={() => setGlow(null)}
               onFocus={(e) => {
                 if (e.target.matches(":focus-visible")) highlight(e.target);
               }}
-              onBlur={() => setGear(null)}
+              onBlur={() => setGlow(null)}
             >
               <button
                 data-object="window"
@@ -667,7 +660,7 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
                     onClick={(e) => {
                       if (e.currentTarget.matches(":focus-visible"))
                         rack.current?.focus({ preventScroll: true });
-                      else setGear(null);
+                      else setGlow(null);
                       music(0, i);
                     }}
                   />
@@ -718,13 +711,9 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
                 />
               ))}
             </section>
-            <output className={styles.status}>
-              {hover !== null
-                ? projects[hover].name
-                : failed
-                  ? "Audio unavailable"
-                  : gear?.label}
-            </output>
+            {failed && (
+              <output className={styles.status}>Audio unavailable</output>
+            )}
           </>
         )}
       </div>
@@ -752,7 +741,10 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
             go={go}
             scan={scan}
             loading={scan !== loadedScan}
-            selectScan={setScan}
+            selectScan={(model) => {
+              setScan(model);
+              rememberModel(model);
+            }}
             highlight={setGlow}
             layout={layout}
             view={view}

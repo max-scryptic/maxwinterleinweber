@@ -5,6 +5,12 @@ import test from "node:test";
 import { Box3, OrthographicCamera, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import {
+  FIGURES,
+  OPENING,
+  roomModel,
+  rememberModel,
+} from "../src/lib/figure.ts";
 import { arrangement, target } from "../src/components/console/placement.ts";
 import {
   back,
@@ -235,17 +241,56 @@ test("the GitHub shot clears the window frame before the room disappears", () =>
   }
 });
 
-test("the shirt badge, flip cue and profile stay clear of the navigation", () => {
+test("only the two complete scans are selectable and saved for the room", () => {
+  assert.deepEqual(
+    FIGURES.map(({ label, versions }) => [label, versions[0].url]),
+    [
+      ["Model 1", "/models/scan-02.glb"],
+      ["Model 2", "/models/model3.glb"],
+    ],
+  );
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const storage = new Map();
+  try {
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (key) => storage.get(key),
+        setItem: (key, value) => storage.set(key, value),
+      },
+    });
+    assert.equal(roomModel(), OPENING);
+    for (const id of ["model3", "scan-02"]) {
+      rememberModel(id);
+      assert.equal(roomModel(), id);
+    }
+    storage.set("studio-model", "scan-01");
+    assert.equal(roomModel(), OPENING);
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get() {
+        throw new Error("Storage disabled");
+      },
+    });
+    rememberModel("model3");
+    assert.equal(roomModel(), OPENING);
+  } finally {
+    if (original) Object.defineProperty(globalThis, "localStorage", original);
+    else delete globalThis.localStorage;
+  }
+});
+
+test("the shirt badge and profile stay clear of the navigation", () => {
   for (const [w, h] of screens) {
     const layout = arrangement(w, h);
     const about = shot("about", layout);
     const [pinX, pinY] = project(about, badgePin);
     const width = badgeWidth * about.unit;
-    assert.ok(Math.abs(pinX) + Math.max(width / 2, 58) < w / 2);
+    assert.ok(Math.abs(pinX) + Math.max(width / 2, 29) < w / 2);
     assert.ok(
-      h / 2 + pinY + Math.max(22, width / (2 * badgeAspect)) + 55 <
+      h / 2 + pinY + Math.max(22, width / (2 * badgeAspect)) <
         h - (h < 540 ? 48 : 84),
-      "flip cue at " + w + " by " + h,
+      "badge at " + w + " by " + h,
     );
     const pose = shot("badge", layout);
     const [x, y] = project(pose, profilePosition(layout));

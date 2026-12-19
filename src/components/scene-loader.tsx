@@ -18,10 +18,6 @@ export function SceneLoader({
   );
 }
 
-export function StudioLoader() {
-  return <SceneLoader label="Loading studio…" className="text-orange-200" />;
-}
-
 export function PortraitLoader() {
   return (
     <SceneLoader

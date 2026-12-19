@@ -1,67 +1,21 @@
 "use client";
 
 import { Box, Grid3X3 } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { createContext, useContext } from "react";
 
 import { ThemeToggle } from "./theme-toggle";
 
-// The server always serves the lightweight portfolio. Check WebGL only when
-// someone chooses 3D, including on a return visit with a saved preference.
-const key = "portfolio-view";
-type View = "static" | "3d" | "unavailable";
-let view: View = "static";
-let initialized = false;
-let supported: boolean | undefined;
-const listeners = new Set<() => void>();
-
-function select(model: boolean) {
-  if (model && supported === undefined) {
-    const gl = document.createElement("canvas").getContext("webgl2");
-    supported = !!gl;
-    gl?.getExtension("WEBGL_lose_context")?.loseContext();
-  }
-  view = model ? (supported ? "3d" : "unavailable") : "static";
-  listeners.forEach((notify) => notify());
-}
-
-function subscribe(notify: () => void) {
-  if (!initialized) {
-    initialized = true;
-    try {
-      if (localStorage.getItem(key) === "3d") select(true);
-    } catch {
-      // A private window can disallow access to storage.
-    }
-  }
-  listeners.add(notify);
-  return () => {
-    listeners.delete(notify);
-  };
-}
-
-function useView() {
-  return useSyncExternalStore(
-    subscribe,
-    () => view,
-    () => "static" as const,
-  );
-}
+export const ViewContext = createContext<{
+  mode: "static" | "3d" | "unavailable";
+  choose: (model: boolean) => void;
+}>({ mode: "static", choose: () => {} });
 
 export function use3D() {
-  return useView() === "3d";
-}
-
-function choose(model: boolean) {
-  select(model);
-  try {
-    localStorage.setItem(key, view === "3d" ? "3d" : "static");
-  } catch {
-    // The in-memory choice still works for this visit.
-  }
+  return useContext(ViewContext).mode === "3d";
 }
 
 export function DisplayControls({ className = "" }: { className?: string }) {
-  const mode = useView();
+  const { mode, choose } = useContext(ViewContext);
   return (
     <div className={className}>
       <div className="flex items-center gap-3">

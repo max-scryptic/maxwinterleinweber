@@ -1,22 +1,27 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Component, type ReactNode } from "react";
+import { Component, useState, type ReactNode } from "react";
 import type { Track } from "@/lib/music";
 import type { Day } from "@/lib/github";
-import { StudioLoader } from "./scene-loader";
-import { DisplayControls, use3D } from "./view-mode";
+import { PixelWipe, StudioLoader } from "./studio-transition";
+import { DisplayControls, ViewContext } from "./view-mode";
 import styles from "./console/console.module.css";
 
 const Console = dynamic(
   () => import("./console/console").then((module) => module.Console),
-  { ssr: false, loading: StudioLoader },
+  { ssr: false },
 );
 
-export type StudioProps = {
+type PortfolioProps = {
   tracks: Track[];
   pixelFont: string;
   days: Day[];
+};
+
+export type StudioProps = PortfolioProps & {
+  ready: boolean;
+  onReady: () => void;
 };
 
 // Keep the view switch accessible if a model download or WebGL setup fails.
@@ -42,14 +47,70 @@ class StudioBoundary extends Component<{ children: ReactNode }> {
 export function PortfolioView({
   children,
   ...props
-}: StudioProps & { children: ReactNode }) {
-  if (!use3D()) return children;
+}: PortfolioProps & { children: ReactNode }) {
+  // Every visit starts on the static site. Only mount one portfolio at a time,
+  // changing it while the pixels cover the screen.
+  const [phase, setPhase] = useState<
+    | "static"
+    | "unavailable"
+    | "enter"
+    | "loading"
+    | "reveal"
+    | "3d"
+    | "exit"
+    | "return"
+  >("static");
+  const studio =
+    phase === "loading" ||
+    phase === "reveal" ||
+    phase === "3d" ||
+    phase === "exit";
+  const mode = studio
+    ? "3d"
+    : phase === "unavailable"
+      ? "unavailable"
+      : "static";
+  function choose(model: boolean) {
+    if (model === studio) return;
+    // The loader already covers the screen if the visitor cancels mid-load.
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!model && reduced) return setPhase("static");
+    if (phase === "loading") return setPhase("return");
+    if (model) {
+      const gl = document.createElement("canvas").getContext("webgl2");
+      if (!gl) return setPhase("unavailable");
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    }
+    setPhase(model ? (reduced ? "loading" : "enter") : "exit");
+  }
   return (
-    <main className={styles.frame} aria-label="Max Winter-Leinweber’s studio">
-      <DisplayControls className={styles.switches} />
-      <StudioBoundary>
-        <Console {...props} />
-      </StudioBoundary>
-    </main>
+    <ViewContext.Provider value={{ mode, choose }}>
+      {studio ? (
+        <main
+          className={styles.frame}
+          aria-label="Max Winter-Leinweber’s studio"
+        >
+          <DisplayControls className={styles.switches} />
+          <StudioBoundary>
+            <Console
+              {...props}
+              ready={phase !== "loading"}
+              onReady={() =>
+                setPhase((current) =>
+                  current === "loading" ? "reveal" : current,
+                )
+              }
+            />
+            {phase === "loading" && <StudioLoader font={props.pixelFont} />}
+          </StudioBoundary>
+        </main>
+      ) : (
+        children
+      )}
+      {(phase === "enter" ||
+        phase === "exit" ||
+        phase === "reveal" ||
+        phase === "return") && <PixelWipe phase={phase} advance={setPhase} />}
+    </ViewContext.Provider>
   );
 }

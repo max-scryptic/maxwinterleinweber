@@ -278,10 +278,6 @@ body:has(.room[data-busy="true"]) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.status:empty {
-  display: none;
-}
-
 .header .nowPlaying {
   flex-shrink: 1;
   min-width: 0;
@@ -523,24 +519,6 @@ body:has(.room[data-busy="true"]) {
   place-items: center;
   outline: none;
 }
-.hotspots span {
-  position: absolute;
-  left: 50%;
-  top: 12%;
-  transform: translate(-50%, -85%) rotate(var(--label-angle, 0rad));
-  color: #fff1d7;
-  background: #101325ed;
-  white-space: nowrap;
-  font: bold 14px/1.3 monospace;
-  border: 2px solid #ffc485;
-  padding: 7px 12px;
-  box-shadow: 0 4px #101325;
-  pointer-events: none;
-  opacity: 0;
-}
-.hotspots > *:is(:hover, :focus-visible) span {
-  opacity: 1;
-}
 .scans {
   position: absolute;
   z-index: 4;
@@ -556,25 +534,15 @@ body:has(.room[data-busy="true"]) {
   font-size: clamp(11px, 3.1vw, 13px);
   white-space: nowrap;
 }
-.scans button,
-.scans output {
+.scans button {
   display: grid;
   place-items: center;
   border-radius: 24px;
   min-width: 38px;
   height: 38px;
-  padding: 0 clamp(6px, 2.3vw, 15px);
+  padding: 0 clamp(5px, calc(5vw - 11px), 15px);
 }
-.scans button[aria-label] {
-  padding: 0;
-}
-.scans output {
-  color: #ffe5bd;
-  font-variant-numeric: tabular-nums;
-  min-width: 4.5em;
-  padding: 0;
-}
-.scans span {
+.scans > span {
   height: 20px;
   border-left: var(--line);
   margin: 0 4px;
@@ -592,35 +560,6 @@ body:has(.room[data-busy="true"]) {
 .flip {
   min-width: 58px;
   min-height: 44px;
-}
-.flip span {
-  position: absolute;
-  top: calc(100% + 16px);
-  left: 50%;
-  translate: -50% 0;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  white-space: nowrap;
-  padding: 9px 13px;
-  font-size: 13px;
-  color: #fff2df;
-  border-radius: 24px;
-  border: var(--line);
-  background: var(--glass);
-  box-shadow: 0 3px 12px #10122755;
-}
-.flip span::before {
-  position: absolute;
-  content: "";
-  bottom: 100%;
-  left: 50%;
-  height: 16px;
-  border-left: 1px solid #ffefd6;
-}
-.flip:is(:hover, :focus-visible) span {
-  background: #254875;
-  border-color: #8ec7ff;
 }
 .returnBadge {
   position: absolute;
@@ -668,9 +607,6 @@ body:has(.room[data-busy="true"]) {
 }
 .paperTarget[aria-label="Show both pages"] {
   cursor: zoom-out;
-}
-.room > .paperTarget span {
-  display: none;
 }
 .savingsSlider {
   position: absolute;
