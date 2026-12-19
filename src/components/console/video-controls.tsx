@@ -10,7 +10,7 @@ import type { Upload } from "@/lib/uploads";
 import { channels } from "@/lib/channels";
 import { Spinner } from "../ui/spinner";
 import type { Layout } from "./placement";
-import { shot, tvGlass, tvKeys, tvKeyY } from "./views";
+import { shot, tvGlass, tvKeys, tvKeyY, type TvState } from "./views";
 import styles from "./console.module.css";
 
 const playerOrigin = "https://www.youtube-nocookie.com";
@@ -51,8 +51,8 @@ function VideoPlayer({ upload, sound }: { upload: Upload; sound: boolean }) {
 
 export function VideoControls({
   index,
-  video,
-  watch,
+  tv,
+  setTv,
   tune,
   layout,
   visible,
@@ -63,8 +63,8 @@ export function VideoControls({
   press,
 }: {
   index: number;
-  video: number | null;
-  watch: (video: number | null) => void;
+  tv: TvState;
+  setTv: (state: TvState) => void;
   tune: (index: number) => void;
   layout: Layout;
   visible: boolean;
@@ -79,43 +79,48 @@ export function VideoControls({
     null,
   );
   const uploads = feed?.index === index ? feed.uploads : null;
-  const watching = video !== null;
+  const off = tv.mode === "off";
+  const watching = tv.mode === "watching";
   const { unit, dy } = shot("videos", layout);
-  const upload = watching ? uploads?.[video] : undefined;
-  // Start fetching during the camera move. Keep the CD playing if there
-  // are no uploads and we can only link to the channel.
+  const upload = watching ? uploads?.[tv.video] : undefined;
+  // Leave the feed and CD player alone until the TV is switched on.
   useEffect(() => {
+    if (off) return;
     const request = new AbortController();
     fetch("/api/videos?channel=" + encodeURIComponent(channel.handle), {
       signal: request.signal,
     })
       .then((r) => (r.ok ? r.json() : []))
-      .then((list) => {
-        if (!request.signal.aborted) setFeed({ index, uploads: list });
-      })
-      .catch(() => {
-        if (!request.signal.aborted) setFeed({ index, uploads: [] });
+      .catch(() => [])
+      .then((list: Upload[]) => {
+        if (request.signal.aborted) return;
+        setFeed({ index, uploads: list });
+        // A viewer may have pressed Play while the feed was loading.
+        if (!list.length) setTv({ mode: "channels" });
       });
     return () => request.abort();
-  }, [channel, index]);
+  }, [channel, index, off, setTv]);
   useEffect(() => {
     if (visible && upload) player.current?.pause();
   }, [visible, upload, player]);
 
   const skip = useCallback(
     (step: number) => {
-      if (video !== null && uploads?.length) {
-        watch((video + step + uploads.length) % uploads.length);
+      if (watching && uploads?.length) {
+        setTv({
+          mode: "watching",
+          video: (tv.video + step + uploads.length) % uploads.length,
+        });
       } else {
-        watch(null);
+        setTv({ mode: "channels" });
         tune((index + step + channels.length) % channels.length);
       }
     },
-    [video, uploads, watch, tune, index],
+    [watching, tv, uploads, setTv, tune, index],
   );
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || off) return;
     function onKey(event: KeyboardEvent) {
       if (
         event.defaultPrevented ||
@@ -131,58 +136,64 @@ export function VideoControls({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [visible, skip]);
+  }, [visible, off, skip]);
 
   if (!visible) return null;
   return (
     <section
-      aria-label={channel.name + " TV"}
+      aria-label={off ? "TV off" : channel.name + " TV"}
       className={styles.tv}
       style={{ top: layout.height / 2 + dy }}
     >
-      <div
-        className={styles.tube}
-        style={{
-          width: unit * tvGlass.width,
-          height: unit * tvGlass.height,
-          top: -unit * tvGlass.y,
-        }}
-      >
-        {!watching && uploads?.length !== 0 ? (
-          <button
-            className={styles.watch}
-            aria-label={"Watch " + channel.name}
-            onClick={() => watch(0)}
-          />
-        ) : upload ? (
-          <VideoPlayer key={upload.id} upload={upload} sound={sound} />
-        ) : uploads === null ? (
-          <span className={styles.tuning}>
-            <Spinner aria-label="Tuning in" />
-          </span>
-        ) : (
-          <a
-            href={channel.href + "/videos"}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={"Watch " + channel.name + " on YouTube"}
+      {!off && (
+        <>
+          <div
+            className={styles.tube}
+            style={{
+              width: unit * tvGlass.width,
+              height: unit * tvGlass.height,
+              top: -unit * tvGlass.y,
+            }}
           >
-            <span>
-              YouTube <ArrowUpRight size="1.15em" />
-            </span>
-          </a>
-        )}
-      </div>
-      <span aria-live="polite" className="sr-only">
-        {upload ? channel.name + " · " + upload.title : channel.name}
-      </span>
+            {!watching && uploads?.length !== 0 ? (
+              <button
+                className={styles.watch}
+                aria-label={"Watch " + channel.name}
+                onClick={() => setTv({ mode: "watching", video: 0 })}
+              />
+            ) : upload ? (
+              <VideoPlayer key={upload.id} upload={upload} sound={sound} />
+            ) : uploads === null ? (
+              <span className={styles.tuning}>
+                <Spinner aria-label="Tuning in" />
+              </span>
+            ) : (
+              <a
+                href={channel.href + "/videos"}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={"Watch " + channel.name + " on YouTube"}
+              >
+                <span>
+                  YouTube <ArrowUpRight size="1.15em" />
+                </span>
+              </a>
+            )}
+          </div>
+          <span aria-live="polite" className="sr-only">
+            {upload ? channel.name + " · " + upload.title : channel.name}
+          </span>
+        </>
+      )}
       <nav aria-label="TV controls">
         {tvKeys.map((key) => {
           const { id, x, width } = key;
-          const label =
-            id === "previous" || id === "next"
-              ? key.label + (upload ? " video" : " channel")
-              : key.label;
+          if (off && id !== "power") return null;
+          let label: string = key.label;
+          if (off) label = "Turn on TV";
+          else if (id === "channel" && watching) label = "Exit video";
+          else if (id === "previous" || id === "next")
+            label += upload ? " video" : " channel";
           const name = "tv-" + id;
           const target = {
             "aria-label": label,
@@ -211,6 +222,22 @@ export function VideoControls({
               highlight(null);
             },
           };
+          if (id === "power")
+            return (
+              <button
+                key={id}
+                {...target}
+                onClick={off ? () => setTv({ mode: "channels" }) : back}
+              />
+            );
+          if (id === "channel" && watching)
+            return (
+              <button
+                key={id}
+                {...target}
+                onClick={() => setTv({ mode: "channels" })}
+              />
+            );
           if (id === "channel")
             return (
               <a
@@ -225,10 +252,8 @@ export function VideoControls({
             <button
               key={id}
               {...target}
-              disabled={id !== "power" && !!upload && uploads?.length === 1}
-              onClick={
-                id === "power" ? back : () => skip(id === "next" ? 1 : -1)
-              }
+              disabled={!!upload && uploads?.length === 1}
+              onClick={() => skip(id === "next" ? 1 : -1)}
             />
           );
         })}

@@ -391,7 +391,7 @@ export function Room({
         night={studio.night}
         days={studio.days}
       />
-      <Interior studio={studio} />
+      <Interior studio={studio} layout={layout} />
 
       <Desk layout={layout} />
       <Shelf layout={layout} />

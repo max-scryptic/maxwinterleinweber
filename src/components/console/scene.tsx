@@ -25,7 +25,7 @@ import { Television } from "./television";
 import { City } from "./city";
 import { Pixels } from "./pixels";
 import type { StudioState } from "./studio";
-import { Paper } from "./paper";
+import { NameBadge } from "./name-badge";
 import { Room } from "./room";
 import type { Layout } from "./placement";
 
@@ -386,8 +386,7 @@ function Hardware({
     });
     const orbit = smooth(t, 0.4, 0.88);
     const trip = journey.current;
-    const goal = shot(studio.view, layout, studio.pan);
-    if (studio.view === "piano") goal.azimuth += studio.angle;
+    const goal = shot(studio.view, layout, studio.pan, studio.angle);
     if (trip.view !== studio.view) {
       trip.view = studio.view;
       trip.start = trip.current;
@@ -481,8 +480,16 @@ function Hardware({
         distance={20}
         color="#ff9e59"
       />
-      <Television index={studio.channel} pressed={studio.pressed} />
-      <Paper layout={layout} reading={studio.view === "about"} />
+      <Television
+        mode={studio.tvMode}
+        index={studio.channel}
+        pressed={studio.pressed}
+      />
+      <NameBadge
+        layout={layout}
+        open={studio.view === "badge"}
+        visible={studio.view !== "desk"}
+      />
       <Room layout={layout} studio={studio} />
       <group name="player" position={[layout.monitor[0], 0, layout.monitor[2]]}>
         <AudioRack
@@ -538,7 +545,9 @@ export default function Scene(props: Props) {
             props.studio.city.scene,
           )}
         <Pixels
-          reading={["about", "videos"].includes(props.studio.view)}
+          reading={["about", "badge", "videos", "piano"].includes(
+            props.studio.view,
+          )}
           city={props.studio.city}
           onReady={props.onReady}
           highlight={

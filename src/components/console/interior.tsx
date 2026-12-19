@@ -3,12 +3,23 @@ import { useGLTF } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import { Box3, Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
 import { HEIGHT, OPENING, versionOf } from "@/lib/figure";
+import { assemblyProgress } from "@/lib/piano-goal";
+import type { Layout } from "./placement";
+import { SavingsBoard } from "./savings-board";
 import { assembly } from "../piano/assembly";
 import { studio as reflections } from "../piano/studio";
 import { Block, Plant } from "./shapes";
 import type { StudioState } from "./studio";
 import { Contact, Floor } from "./surfaces";
-import { back, floor, grandAt, grandYaw, maxAt, metre } from "./views";
+import {
+  back,
+  floor,
+  grandAt,
+  grandYaw,
+  maxAt,
+  metre,
+  pianoBoard,
+} from "./views";
 
 const black = "#191931",
   cherry = "#703845",
@@ -141,7 +152,13 @@ function Seat() {
   );
 }
 
-function Decor({ hideLamp }: { hideLamp: boolean }) {
+function Decor({
+  hideLamp,
+  portrait,
+}: {
+  hideLamp: boolean;
+  portrait: boolean;
+}) {
   return (
     <>
       <group position={[10.4, floor, -0.94]} scale={1.97}>
@@ -175,7 +192,10 @@ function Decor({ hideLamp }: { hideLamp: boolean }) {
           distance={18}
         />
       </group>
-      <group position={[15, 6.9, back]}>
+      <group
+        position={portrait ? [5.55, 7.35, back] : [27.3, 5.9, back]}
+        scale={portrait ? 0.52 : 0.59}
+      >
         {[0, 4.1].map((y) => (
           <group key={y} position={[0, y, 0]}>
             <Block at={[0, 0, 1.03]} size={[10.8, 0.34, 2.06]} color={cherry} />
@@ -240,11 +260,21 @@ function Decor({ hideLamp }: { hideLamp: boolean }) {
   );
 }
 
-export function Interior({ studio }: { studio: StudioState }) {
+export function Interior({
+  studio,
+  layout,
+}: {
+  studio: StudioState;
+  layout: Layout;
+}) {
   return (
     <>
       <Floor />
-      <Decor hideLamp={studio.view === "piano"} />
+      <Decor
+        hideLamp={studio.view === "piano"}
+        portrait={pianoBoard(layout).portrait}
+      />
+      <SavingsBoard layout={layout} preview={studio.preview} />
 
       <group visible={studio.view !== "desk"}>
         <Max />
@@ -252,7 +282,7 @@ export function Interior({ studio }: { studio: StudioState }) {
           <Contact width={6.4} depth={4.5} />
         </group>
       </group>
-      <Grand progress={studio.progress} />
+      <Grand progress={assemblyProgress(studio.preview)} />
       <group visible={studio.view !== "desk"}>
         <Seat />
       </group>

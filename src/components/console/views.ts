@@ -7,6 +7,9 @@ export const floor = -5.2;
 export const back = -3.6;
 export const right = 31;
 export const maxAt: Point = [-12.1, floor, 9.2];
+export type TvState =
+  { mode: "off" | "channels" } | { mode: "watching"; video: number };
+
 // Use one front-panel coordinate system for the casing, screen and controls.
 export const television = { at: [-18.4, 0.7, 10.55] as Point, yaw: -0.13 };
 export const tvGlass = { width: 5.6, height: 3.15, y: 0.34 };
@@ -20,7 +23,8 @@ export const tvKeys = [
 export const grandAt: Point = [12, floor + 0.025, 12.2];
 export const grandYaw = -1.02;
 
-export type View = "room" | "about" | "activity" | "desk" | "videos" | "piano";
+export type View =
+  "room" | "about" | "badge" | "activity" | "desk" | "videos" | "piano";
 export type Shot = {
   focus: Point;
   azimuth: number;
@@ -37,15 +41,37 @@ export function studioWindow(l: Layout) {
   const end = l.compact ? 1.46 : 2.52;
   return { left, end, paneWidth: (end - left) / 5 };
 }
-export const paperWidth = 5.4;
-export const noteTilt = 0.04;
-const tallAbout = (l: Layout) => l.width / l.height < 1.02;
-export function notePose(l: Layout, open: boolean): Point {
-  if (!open) return [-6.3, -2.63, (l.compact ? 8.85 : 7.95) + 0.26];
-  return tallAbout(l) ? [maxAt[0], 0.92, 12.8] : [-6.82, 3.9, 12.8];
+// Position on the left breast pocket of the standing scan.
+export const badgePin: Point = [maxAt[0] + 0.78, 3.98, maxAt[2] + 1.07];
+export const badgeWidth = 0.98;
+export const profileWidth = 6.5;
+export const badgeAspect = 1000 / 640;
+const tallAbout = (l: Layout) => l.width / l.height < 1.12;
+export function profilePosition(l: Layout): Point {
+  return tallAbout(l) ? [maxAt[0], 2.68, 13.5] : [maxAt[0] + 5.25, 4.25, 13.5];
 }
 
-export function shot(view: View, l: Layout, pan = 0): Shot {
+// The board shares the back wall with the record shelves. Keep the slider
+// and the physical magnet on the same line at every camera angle.
+export function pianoBoard(l: Layout) {
+  const portrait = l.width < l.height;
+  const width = portrait ? 18.8 : 15.6;
+  const center: Point = portrait
+    ? [18.8, 9.35, back + 0.42]
+    : [15.5, 8.2, back + 0.42];
+  return { center, width, height: width / 2, portrait };
+}
+
+export function magnetPoint(l: Layout, fraction: number): Point {
+  const {
+    center: [x, y, z],
+    width,
+    height,
+  } = pianoBoard(l);
+  return [x + width * (fraction - 0.5) * 0.84, y - height * 0.16, z + 0.24];
+}
+
+export function shot(view: View, l: Layout, pan = 0, angle = 0): Shot {
   const { width: w, height: h } = l;
   const space = Math.max(180, h - (h < 540 ? 90 : 144));
   const tvSpace = Math.max(155, h - (h < 540 ? 115 : w <= 850 ? 216 : 174));
@@ -80,21 +106,32 @@ export function shot(view: View, l: Layout, pan = 0): Shot {
         dy: 0,
       };
     }
-    case "about": {
+    case "about":
+    case "badge": {
       const tall = tallAbout(l);
       const available = Math.max(
         180,
-        h - (h < 540 ? 102 : w <= 850 ? 203 : 150),
+        h - (h < 540 ? 106 : w <= 850 ? 203 : 162),
       );
+      const dy = w <= 850 && h >= 540 ? -24 : -6;
+      if (view === "about")
+        return {
+          focus: [maxAt[0], 4.95, maxAt[2]],
+          azimuth: 0.18,
+          pitch: 0,
+          unit: Math.min(w / 4.45, available / 5.45),
+          dx: 0,
+          dy,
+        };
       return {
-        focus: tall ? [maxAt[0], 2.55, maxAt[2]] : [-9.5, 3.95, maxAt[2]],
+        focus: [maxAt[0] + (tall ? 0 : 3.35), 4.12, maxAt[2]],
         azimuth: 0,
         pitch: 0,
         unit: tall
-          ? Math.min(w / 6.05, available / 10.5)
-          : Math.min(w / 11.6, available / 7.95),
+          ? Math.min(w / 7.15, available / 7.4)
+          : Math.min(w / 11.1, available / 7.1),
         dx: 0,
-        dy: w <= 850 && h >= 540 ? -24 : 0,
+        dy,
       };
     }
     case "activity": {
@@ -118,15 +155,44 @@ export function shot(view: View, l: Layout, pan = 0): Shot {
         dx: 0,
         dy: tvShift,
       };
-    case "piano":
-      return {
-        focus: [18, 0.7, 7],
-        azimuth: 0.38,
-        pitch: 0.46,
-        unit: Math.min(w / 24, Math.max(150, space - 128) / 18.7),
+    case "piano": {
+      const {
+        center: [x, y, z],
+        width,
+        height,
+        portrait,
+      } = pianoBoard(l);
+      const pose: Shot = {
+        focus: [18, 0, 7],
+        azimuth: (portrait ? 0.32 : 0.38) + angle,
+        pitch: 0.35,
+        unit: 1,
         dx: 0,
-        dy: -68,
+        dy: 0,
       };
+      // Fit the board, piano tail and nearest end of the bench together.
+      const left = project(pose, [x - width / 2, y, z])[0];
+      const [boardRight, top] = project(pose, [
+        x + width / 2,
+        y + height / 2,
+        z,
+      ]);
+      const rightEdge = Math.max(
+        boardRight,
+        project(pose, [28, 0, 3])[0],
+        project(pose, [19, 0, 14.6])[0],
+      );
+      const bottom = project(pose, [8, floor, 16.9])[1];
+      const above = h < 540 ? 52 : 72;
+      const below = h < 540 ? 55 : w <= 850 ? 126 : 94;
+      pose.unit = Math.min(
+        w / (rightEdge - left + 1.65),
+        Math.max(130, h - above - below) / (bottom - top + 1.6),
+      );
+      pose.dx = (-(left + rightEdge) * pose.unit) / 2;
+      pose.dy = (above - below - (top + bottom) * pose.unit) / 2;
+      return pose;
+    }
   }
 }
 

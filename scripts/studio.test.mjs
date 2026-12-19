@@ -8,12 +8,16 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { arrangement, target } from "../src/components/console/placement.ts";
 import {
   back,
+  pianoBoard,
+  magnetPoint,
   grandAt,
   grandYaw,
   metre,
-  notePose,
-  noteTilt,
-  paperWidth,
+  badgePin,
+  badgeWidth,
+  badgeAspect,
+  profilePosition,
+  profileWidth,
   studioWindow,
   television,
   tvGlass,
@@ -23,6 +27,13 @@ import {
   right,
   shot,
 } from "../src/components/console/views.ts";
+
+import {
+  assemblyProgress,
+  START,
+  BLOCK,
+  TARGET,
+} from "../src/lib/piano-goal.ts";
 
 const screens = [
   [320, 568],
@@ -72,6 +83,7 @@ for (const [w, h] of screens) {
       "room",
       "desk",
       "about",
+      "badge",
       "activity",
       "videos",
       "piano",
@@ -115,6 +127,50 @@ for (const [w, h] of screens) {
   });
 }
 
+test("only positive savings assemble the piano, leaving the preview restores it", () => {
+  assert.equal(assemblyProgress(START), 0);
+  assert.equal(assemblyProgress(-BLOCK), 0);
+  assert.equal(assemblyProgress(0), 0);
+  assert.equal(assemblyProgress(TARGET / 2), 0.5);
+  assert.equal(assemblyProgress(TARGET), 1);
+  assert.equal(assemblyProgress(null), 1);
+});
+
+test("the whiteboard and magnet stay reachable when rotating the piano", () => {
+  for (const [w, h] of screens) {
+    const layout = arrangement(w, h);
+    const {
+      center: [x, y, z],
+      width,
+      height,
+    } = pianoBoard(layout);
+    for (const angle of [-0.12, 0, 0.34, 0.68]) {
+      const pose = shot("piano", layout, 0, angle);
+      for (const side of [-1, 1]) {
+        const [px, py] = project(pose, [
+          x + (side * width) / 2,
+          y + (side * height) / 2,
+          z,
+        ]);
+        assert.ok(Math.abs(px) < w / 2);
+        assert.ok(h / 2 + py > (h < 540 ? 48 : 65));
+        assert.ok(h / 2 + py < h - (h < 540 ? 48 : 84));
+      }
+      const start = project(pose, magnetPoint(layout, 0));
+      const end = project(pose, magnetPoint(layout, 1));
+      const zero = project(
+        pose,
+        magnetPoint(layout, -START / (TARGET - START)),
+      );
+      assert.ok(start[0] > 16 - w / 2 && end[0] < w / 2 - 16);
+      for (const i of [0, 1]) {
+        const fraction = (zero[i] - start[i]) / (end[i] - start[i]);
+        assert.ok(Math.abs(START + fraction * (TARGET - START)) < 1e-6);
+      }
+    }
+  }
+});
+
 test("the GitHub shot clears the window frame before the room disappears", () => {
   for (const [w, h] of screens) {
     const layout = arrangement(w, h);
@@ -130,20 +186,24 @@ test("the GitHub shot clears the window frame before the room disappears", () =>
   }
 });
 
-test("the whole About note fits above the dock", () => {
+test("the shirt badge, flip cue and profile stay clear of the navigation", () => {
   for (const [w, h] of screens) {
     const layout = arrangement(w, h);
-    const pose = shot("about", layout);
-    const [x, y] = project(pose, notePose(layout, true));
-    const half = (paperWidth * pose.unit) / 2;
-    const top =
-      h / 2 + y - half * (1.2 * Math.cos(noteTilt) + Math.sin(noteTilt));
-    const bottom = h + 2 * y - top;
+    const about = shot("about", layout);
+    const [pinX, pinY] = project(about, badgePin);
+    const width = badgeWidth * about.unit;
+    assert.ok(Math.abs(pinX) + Math.max(width / 2, 58) < w / 2);
     assert.ok(
-      Math.abs(x) + half * (Math.cos(noteTilt) + 1.2 * Math.sin(noteTilt)) <
-        w / 2,
+      h / 2 + pinY + Math.max(22, width / (2 * badgeAspect)) + 55 <
+        h - (h < 540 ? 48 : 84),
+      "flip cue at " + w + " by " + h,
     );
-    assert.ok(top > 40 && bottom < h - (h < 540 ? 48 : 84), w + " by " + h);
+    const pose = shot("badge", layout);
+    const [x, y] = project(pose, profilePosition(layout));
+    const half = (profileWidth * pose.unit) / 2;
+    assert.ok(Math.abs(x) + half * 1.025 < w / 2);
+    assert.ok(h / 2 + y - half * 0.92 > 40);
+    assert.ok(h / 2 + y + half / badgeAspect < h - (h < 540 ? 48 : 84));
   }
 });
 
