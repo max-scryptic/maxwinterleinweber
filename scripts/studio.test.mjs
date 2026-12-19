@@ -11,6 +11,7 @@ import {
   roomModel,
   rememberModel,
 } from "../src/lib/figure.ts";
+import { screensaver } from "../src/components/console/display.ts";
 import { arrangement, target } from "../src/components/console/placement.ts";
 import {
   back,
@@ -423,5 +424,23 @@ test("the single CRT aligns one row of controls and the glass with one camera", 
       assert.ok(Math.abs(px) + (key.width * view.unit) / 2 < w / 2);
       assert.ok(py + 0.42 * view.unit < h / 2 - 44);
     }
+  }
+});
+
+test("the idle Scryptic mark bounces inside the CRT and changes colour at each edge", () => {
+  const start = screensaver(0);
+  assert.equal(start.x, 128);
+  assert.equal(start.y, 72);
+  for (const [axis, time, edge] of [
+    ["y", 1.95, 114],
+    ["x", 2.9, 222],
+    ["y", 5.85, 30],
+    ["x", 8.7, 34],
+  ]) {
+    const before = screensaver(time - 0.1);
+    const after = screensaver(time + 0.1);
+    assert.equal(screensaver(time)[axis], edge);
+    assert.equal(before[axis], after[axis]);
+    assert.notEqual(before.color, after.color);
   }
 });
