@@ -6,13 +6,13 @@ function randomSource(seed: number) {
 
 // The far shore is painted in strips of colour behind the nearer 3D street.
 // 36 texels to a room unit. Elevations 18 to -6 cover the oblique desk view.
-export function harbor(night: boolean, sunOffset: number) {
+export function harbor(night: boolean) {
   const w = 1728,
     h = 864,
-    horizon = 486;
+    horizon = 443;
   return art(w, h, (c) => {
     const r = randomSource(741);
-    const sun = Math.round(w / 2 - sunOffset * 36),
+    const sun = w / 2 - 42,
       cy = night ? 287 : 322;
     const sky = c.createLinearGradient(0, 110, 0, horizon);
     const colors = night
@@ -126,42 +126,123 @@ export function harbor(night: boolean, sunOffset: number) {
         x += size + Math.floor(r() * 4);
       }
     }
-    for (let x = 0; x < w;) {
-      const size = 22 + Math.floor(r() * 38),
-        top = 493 + Math.floor(r() * 85);
-      c.fillStyle = "#201e40";
-      c.fillRect(x, top, size, h - top);
-      for (let j = 4; j < size - 3; j += 5)
-        for (let y = top + 6; y < 650; y += 6) {
-          if (r() > 0.6) {
-            c.fillStyle = r() > 0.5 ? "#f3a477" : "#71a6b5";
-            c.fillRect(x + j, y, 2, 3);
-          }
+    // A trail of narrow sunset or moonlight reflections on the harbour.
+    for (let i = 0; i < 195; i++) {
+      const depth = Math.floor(r() * 114);
+      const x = sun + Math.floor((r() - 0.5) * (42 + depth) * r());
+      c.fillStyle = night ? "#b2d7ff52" : "#ffe9997c";
+      c.fillRect(x, horizon + depth, 2 + Math.floor(r() * 9), 1);
+    }
+    // Stepped skyscrapers, a radio mast and their broken reflections.
+    for (const [offset, height, width] of [
+      [-243, 114, 39],
+      [-177, 98, 23],
+      [87, 116, 30],
+      [126, 83, 36],
+      [206, 133, 34],
+    ]) {
+      const x = w / 2 + offset;
+      const y = horizon - height;
+      c.fillStyle = night ? "#131732" : "#292648";
+      c.fillRect(x, y, width, height);
+      c.fillRect(x + 4, y - 9, width - 8, 10);
+      c.fillRect(x + 8, y - 16, width - 16, 9);
+      c.fillRect(x + Math.floor(width / 2), y - 36, 2, 22);
+      c.fillStyle = "#ff7068";
+      c.fillRect(x + Math.floor(width / 2), y - 38, 2, 2);
+      c.fillStyle = night ? "#6982b4" : "#dc8d73";
+      c.fillRect(x, y, 2, height);
+      c.fillRect(x + 3, y - 9, 2, 10);
+      for (let j = 4; j < width - 2; j += 4)
+        for (let i = y + 4; i < horizon; i += 5) {
+          c.fillStyle = r() > 0.62 ? "#ffce8ede" : "#7698ac60";
+          c.fillRect(x + j, i, 2, 2);
         }
-      x += size;
+    }
+    const mast = w / 2 + 25;
+    for (let i = 0; i < 147; i++) {
+      const spread = Math.floor(18 * ((147 - i) / 147) ** 2);
+      c.fillStyle = i % 32 < 16 ? "#e88071" : "#ffce9b";
+      for (const side of [-1, 1]) {
+        c.fillRect(mast + side * spread - 1, horizon - i, 3, 1);
+        if (i % 7 === 0) c.fillRect(mast - spread, horizon - i, 2 * spread, 1);
+      }
+    }
+    c.fillStyle = "#271e40";
+    c.fillRect(mast - 9, horizon - 93, 19, 7);
+    c.fillStyle = "#ffb68b";
+    c.fillRect(mast - 8, horizon - 91, 17, 2);
+    c.fillStyle = "#ff525e";
+    c.fillRect(mast - 1, horizon - 150, 3, 4);
+    c.fillStyle = "#1c1c39";
+    c.fillRect(0, horizon - 4, w, 5);
+    for (let i = 0; i < 420; i++) {
+      const x = Math.floor(r() * w);
+      c.fillStyle = r() > 0.3 ? "#ffb67f" : "#8dd7f0";
+      c.fillRect(x, horizon - 3, 2, 1);
+      c.globalAlpha = 0.35;
+      for (let j = 2; j < r() * 65; j += 2 + Math.floor(r() * 4)) {
+        c.fillRect(
+          x + Math.floor((r() - 0.5) * j * 0.25),
+          horizon + j,
+          2 + Math.floor(r() * 5),
+          1,
+        );
+      }
+      c.globalAlpha = 1;
+    }
+  });
+}
+
+export function bridge(night: boolean) {
+  return art(1400, 350, (c) => {
+    const steel = "#191932",
+      edge = night ? "#916ea2" : "#c87b70";
+    const deck = 229;
+    for (let x = 0; x < 1400; x++) {
+      const t = Math.abs(x - 700) / 223;
+      const y = Math.floor(
+        t < 1 ? 189 - 124 * t * t : 65 + 149 * (1 - (2 - t) ** 2),
+      );
+      if (t > 1.9) continue;
+      c.fillStyle = steel;
+      c.fillRect(x, y, 1, 3);
+      if (x % 14 === 0) c.fillRect(x, y, 1.5, deck - y);
+      if (x % 7 === 0) {
+        c.fillStyle = "#ffd292";
+        c.fillRect(x, y - 1, 2.5, 2.5);
+      }
+    }
+    for (const x of [477, 923]) {
+      c.fillStyle = steel;
+      c.fillRect(x - 7, 56, 15, 261);
+      c.fillRect(x - 9, 68, 19, 7);
+      c.fillRect(x - 12, 211, 25, 15);
+      c.fillRect(x - 16, 285, 33, 19);
+      c.fillStyle = edge;
+      c.fillRect(x - 6, 57, 3, 151);
+      c.fillRect(x + 2, 57, 2, 151);
+      c.fillStyle = "#ff866b";
+      c.fillRect(x - 6, 53, 3, 3);
+      c.fillRect(x + 4, 53, 3, 3);
     }
   });
 }
 
 // Vary the masonry, window grid, blinds and lighting from one address to
-// the next. The same date always produces the same apartment block.
-export function facade(
-  seed: number,
-  rows: number,
-  lit: boolean,
-  night: boolean,
-) {
+// the next. Each address keeps its lights as the camera moves.
+export function facade(seed: number, rows: number, night: boolean) {
   return art(48, rows * 11 + 8, (c) => {
     const random = randomSource(seed);
     const style = seed % 5;
     const wall = ["#3e3457", "#313557", "#442e4b", "#22395b", "#303051"][style];
     const dark = ["#1a1b39", "#141931", "#291c38", "#13233e", "#201c36"][style];
-    const stripe = lit
-      ? "#91eaff"
-      : ["#ff8a72", "#7dcfdb", "#fab465", "#72edd1", "#f9849f"][style];
+    const stripe = ["#ff8a72", "#7dcfdb", "#fab465", "#72edd1", "#f9849f"][
+      style
+    ];
     const gradient = c.createLinearGradient(0, 0, 0, c.canvas.height);
-    gradient.addColorStop(0, lit ? "#31629a" : wall);
-    gradient.addColorStop(1, lit ? "#192f61" : dark);
+    gradient.addColorStop(0, wall);
+    gradient.addColorStop(1, dark);
     c.fillStyle = gradient;
     c.fillRect(0, 0, 48, c.canvas.height);
     const cols = style === 2 ? 3 : 4;
@@ -171,24 +252,22 @@ export function facade(
       for (let i = 0; i < cols; i++) {
         const x = 5 + i * stride;
         const chance = random();
-        const light = chance > (lit ? 0.08 : night ? 0.43 : 0.55);
+        const light = chance > (night ? 0.43 : 0.55);
         c.fillStyle = "#0f142f";
         c.fillRect(x - 1, y - 1, stride - 2, 8);
         c.fillStyle = light
-          ? lit
-            ? "#99eaff"
-            : chance > 0.86
-              ? "#ffebad"
-              : chance > 0.67
-                ? "#ffab66"
-                : "#87c5de"
+          ? chance > 0.86
+            ? "#ffebad"
+            : chance > 0.67
+              ? "#ffab66"
+              : "#87c5de"
           : "#33345a";
         c.fillRect(x, y, stride - 4, 6);
         c.fillStyle = "#2d234565";
         c.fillRect(x, y, stride - 4, random() > 0.6 ? 3 : 1);
         if (random() > 0.46) c.fillRect(x + 2, y, 1, 6);
         if (light) {
-          c.fillStyle = lit ? "#5bdeff20" : "#ff9b5614";
+          c.fillStyle = "#ff9b5614";
           c.fillRect(x - 2, y - 2, stride, 10);
         }
       }
@@ -203,8 +282,7 @@ export function facade(
     c.fillRect(38, 0, 10, c.canvas.height);
     c.fillStyle = stripe;
     c.fillRect(1, 1, 46, 2);
-    if (style === 1 || style === 3 || lit)
-      c.fillRect(43, 4, lit ? 3 : 1, c.canvas.height - 4);
+    if (style === 1 || style === 3) c.fillRect(43, 4, 1, c.canvas.height - 4);
     c.fillStyle = "#ffa47688";
     c.fillRect(0, 1, 1, c.canvas.height);
   });

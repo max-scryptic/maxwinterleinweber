@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from "react";
+import { Maquette } from "./maquette";
 import { City } from "./city";
 import type { Layout } from "./placement";
 import { back, floor, right, studioWindow } from "./views";
@@ -52,7 +53,7 @@ function Window({ studio, layout }: { studio: StudioState; layout: Layout }) {
   const wall = "#303451";
   return (
     <>
-      <City studio={studio} />
+      <City night={studio.night} active={studio.view === "window"} />
       <mesh name="window" position={[mid, (sill + top) / 2, back - 0.05]}>
         <planeGeometry args={[end - left, top - sill]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
@@ -283,6 +284,7 @@ export function Room({
   return (
     <>
       <Window studio={studio} layout={layout} />
+      <Maquette model={studio.model} highlight={studio.highlight} />
       <Interior studio={studio} layout={layout} />
 
       <Desk layout={layout} />

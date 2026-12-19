@@ -2,23 +2,13 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import {
   Group,
-  LinearFilter,
   RepeatWrapping,
-  MathUtils,
   MeshBasicMaterial,
   type CanvasTexture,
 } from "three";
-import {
-  contributions,
-  dateLabel,
-  streetLevel,
-  type Building,
-  type Street,
-} from "./city-layout";
-import { facade, harbor } from "./harbor";
+import { bridge, facade, harbor } from "./harbor";
 import { art } from "./shapes";
-import type { StudioState } from "./studio";
-import { back } from "./views";
+import { back, windowFramePitch } from "./views";
 
 function useMap(texture: CanvasTexture) {
   useEffect(() => () => texture.dispose(), [texture]);
@@ -52,250 +42,69 @@ function Brick({
   );
 }
 
-function Tower({
-  building,
-  lit,
+// Closest roofs frame the harbour. Their depth changes the view as the
+// camera swings round from the desk.
+function Apartments({
+  x,
+  h,
+  w,
   night,
-  index,
-  reduced,
-}: {
-  building: Building;
-  lit: boolean;
-  night: boolean;
-  index: number;
-  reduced: MediaQueryList;
-}) {
-  const { width, height, seed, x } = building;
-  const rows = Math.round(height * 3.1);
-  const map = useMap(
-    useMemo(() => facade(seed, rows, lit, night), [seed, rows, lit, night]),
-  );
-  const body = useRef<Group>(null);
-  const roof = useRef<Group>(null);
-  const current = useRef(height);
-  useFrame(({ invalidate }, delta) => {
-    if (!body.current || !roof.current) return;
-    current.current = reduced.matches
-      ? height
-      : MathUtils.damp(current.current, height, 10, Math.min(delta, 0.12));
-    if (Math.abs(current.current - height) < 0.005) current.current = height;
-    else invalidate();
-    body.current.scale.y = roof.current.position.y = current.current;
-  });
-  const trim = lit ? "#b3f2ff" : night ? "#8f699c" : "#eb997a";
-  return (
-    <group position={[x, 0, 0]} rotation={[0, -0.17, 0]} name={"day-" + index}>
-      <group ref={body}>
-        <mesh position={[0, 0.5, 0]}>
-          <boxGeometry args={[width, 1, 0.63]} />
-          <meshBasicMaterial map={map} />
-        </mesh>
-        <Brick
-          x={width / 2}
-          y={0.5}
-          w={0.014}
-          h={1}
-          d={0.63}
-          color={lit ? "#467fc5" : "#211e3b"}
-        />
-      </group>
-      <group ref={roof}>
-        <Brick w={width + 0.04} h={0.09} d={0.67} color="#161932" />
-        <Brick y={0.05} w={width + 0.04} h={0.025} d={0.67} color={trim} />
-        <Brick
-          y={0.07}
-          w={width - 0.05}
-          h={0.014}
-          d={0.57}
-          color={lit ? "#528fd4" : "#5e4764"}
-        />
-        <Brick
-          x={width * 0.14}
-          y={0.16}
-          w={width * 0.43}
-          h={0.16}
-          d={0.31}
-          color="#23213f"
-        />
-        <Brick
-          x={width * 0.14}
-          y={0.245}
-          w={width * 0.43}
-          h={0.018}
-          d={0.31}
-          color={trim}
-        />
-        {seed % 3 === 0 && (
-          <>
-            <Brick
-              x={-width * 0.26}
-              y={0.32}
-              w={0.028}
-              h={0.57}
-              d={0.028}
-              color="#242038"
-            />
-            <Brick
-              x={-width * 0.26}
-              y={0.61}
-              w={0.047}
-              h={0.056}
-              d={0.047}
-              color="#ff6467"
-            />
-          </>
-        )}
-      </group>
-    </group>
-  );
-}
-
-function Billboard({
-  building,
-  width,
   slope,
 }: {
-  building: Building;
-  width: number;
+  x: number;
+  h: number;
+  w: number;
+  night: boolean;
   slope: number;
 }) {
-  const { day, signX, x, height } = building;
   const map = useMap(
-    useMemo(() => {
-      const texture = art(600, 192, (c) => {
-        c.fillStyle = "#161b35";
-        c.fillRect(0, 0, 600, 192);
-        c.strokeStyle = "#ffc590";
-        c.lineWidth = 6;
-        c.strokeRect(6, 6, 588, 180);
-        c.textAlign = "center";
-        c.font = "bold 48px monospace";
-        c.fillStyle = "#ffa66e";
-        c.fillText(dateLabel(day).toUpperCase(), 300, 72);
-        c.font = "bold 51px monospace";
-        c.fillStyle = "#fff3ca";
-        c.fillText(contributions(day.count), 300, 149, 554);
-        for (let y = 0; y < 192; y += 6) {
-          c.fillStyle = "#18143126";
-          c.fillRect(0, y, 600, 1);
-        }
-      });
-      texture.magFilter = LinearFilter;
-      return texture;
-    }, [day]),
+    useMemo(
+      () => facade(Math.round(x * 10) + 200, Math.round(h * 3.1), night),
+      [x, h, night],
+    ),
   );
-  const h = width * 0.32;
-  const y = streetLevel + height + 0.68;
-  // Mount in front of the roof line so a taller neighbour never masks the sign.
+  const trim = night ? "#9d83b7" : "#faab7d";
   return (
-    <group position={[signX, y - 1.08 * slope, -1.08]}>
-      {[-0.14, 0.14].map((dx) => (
-        <Brick
-          key={dx}
-          x={x - signX + dx}
-          y={-0.3}
-          w={0.052}
-          h={0.83}
-          d={0.065}
-          color="#13142c"
-        />
-      ))}
-      <Brick w={width + 0.12} h={h + 0.1} d={0.1} y={h / 2} color="#101126" />
-      <mesh position={[0, h / 2, 0.06]}>
-        <planeGeometry args={[width, h]} />
+    <group position={[x, -1.65 * slope, -1.65]} rotation={[0, -0.17, 0]}>
+      <mesh position={[0, h / 2, 0]}>
+        <boxGeometry args={[w, h, 0.83]} />
         <meshBasicMaterial map={map} />
       </mesh>
-    </group>
-  );
-}
-
-function Station({ street }: { street: Street }) {
-  const {
-    frame: { panel: w, rise: h },
-    limit,
-    offset,
-    range,
-    total,
-  } = street;
-  const map = useMap(
-    useMemo(() => {
-      const texture = art(710, 278, (c) => {
-        c.fillStyle = "#0b1b26";
-        c.fillRect(0, 0, 710, 278);
-        c.textAlign = "center";
-        c.font = "bold 74px monospace";
-        c.fillStyle = "#83ffce";
-        c.fillText("GitHub ↗", 355, range ? 84 : 166);
-        if (range) {
-          c.fillStyle = "#ffe1a7";
-          c.font = "bold 62px monospace";
-          c.fillText(range.toUpperCase(), 355, 173, 662);
-          c.fillStyle = "#a5e7eb";
-          c.font = "bold 54px monospace";
-          c.fillText(
-            "Past year · " + total.toLocaleString("en-GB"),
-            355,
-            247,
-            657,
-          );
-        }
-        for (let y = 0; y < 278; y += 6) {
-          c.fillStyle = "#05112439";
-          c.fillRect(0, y, 710, 1);
-        }
-      });
-      texture.magFilter = LinearFilter;
-      return texture;
-    }, [range, total]),
-  );
-  const slope = Math.tan(street.frame.pitch);
-  return (
-    <group position={[street.frame.panelX, 0.6 + h * 0.5 + slope * 0.78, 0.78]}>
+      <Brick y={h} w={w + 0.065} h={0.12} d={0.88} color="#191933" />
+      <Brick y={h + 0.07} w={w + 0.075} h={0.029} d={0.89} color={trim} />
+      <Brick y={h + 0.095} w={w - 0.038} h={0.03} d={0.78} color="#453959" />
       <Brick
-        z={-0.32}
-        y={-h / 2 - 0.16}
-        w={w * 0.88}
-        h={0.34}
-        d={0.38}
-        color="#191831"
+        x={-w * 0.15}
+        y={h + 0.23}
+        w={w * 0.52}
+        h={0.27}
+        d={0.41}
+        color="#22213a"
       />
-      <Brick z={-0.29} w={w} h={h} d={0.5} color="#30253a" />
-      <Brick z={-0.028} w={w * 0.99} h={h * 0.97} d={0.05} color="#8b6470" />
-      <Brick z={0.001} w={w * 0.98} h={h * 0.9} d={0.04} color="#4e4052" />
-      <group name="github-link">
-        <Brick w={w * 0.62} h={h * 0.89} d={0.08} color="#14162c" />
-        <mesh position={[0, 0, 0.045]}>
-          <planeGeometry args={[w * 0.59, h * 0.8]} />
-          <meshBasicMaterial map={map} />
-        </mesh>
-      </group>
-      {([1, -1] as const).map((dir) => {
-        const enabled = dir === 1 ? offset < limit : offset > 0;
-        return (
-          <group
-            key={dir}
-            name={"page-" + dir}
-            position={[-dir * 0.4 * w, 0, 0.075]}
-          >
-            <Brick w={w * 0.135} h={h * 0.67} d={0.13} color="#251e33" />
-            <Brick
-              y={0.035}
-              z={0.075}
-              w={w * 0.128}
-              h={h * 0.59}
-              d={0.065}
-              color={enabled ? "#ffbd86" : "#695769"}
-            />
-            <mesh
-              position={[0, 0.035, 0.114]}
-              rotation={[0, 0, dir === 1 ? Math.PI : 0]}
-            >
-              <circleGeometry args={[Math.min(w * 0.039, h * 0.166), 3, 0]} />
-              <meshBasicMaterial color={enabled ? "#38223c" : "#392f43"} />
-            </mesh>
-          </group>
-        );
-      })}
+      <Brick
+        x={-w * 0.15}
+        y={h + 0.37}
+        w={w * 0.52}
+        h={0.025}
+        d={0.41}
+        color={trim}
+      />
+      <Brick
+        x={w * 0.31}
+        y={h + 0.59}
+        w={0.026}
+        h={1}
+        d={0.026}
+        color="#1d1832"
+      />
+      <Brick
+        x={w * 0.31}
+        y={h + 1.1}
+        w={0.049}
+        h={0.057}
+        d={0.049}
+        color="#ff6264"
+      />
     </group>
   );
 }
@@ -314,6 +123,7 @@ function Traffic({
   const invalidate = useThree((s) => s.invalidate);
   const cars = useRef<Group>(null);
   const jet = useRef<Group>(null);
+  const ferry = useRef<Group>(null);
   const rain = useRef<MeshBasicMaterial>(null);
   const elapsed = useRef(0);
   const drizzle = useMap(
@@ -358,7 +168,11 @@ function Traffic({
     });
     if (jet.current) {
       const x = ((t * 0.94 + 10) % 32) - 16;
-      jet.current.position.set(x, 10.06 + x * 0.051 - slope * 3.7, -3.7);
+      jet.current.position.set(x, 10.55 + x * 0.041 - slope * 3.7, -3.7);
+    }
+    if (ferry.current) {
+      ferry.current.position.x = 12 - ((t * 0.38 + 11.2) % 24);
+      ferry.current.position.y = 3.68 - 3.3 * slope + 0.03 * Math.sin(t * 1.8);
     }
     if (rain.current) {
       const shower =
@@ -459,6 +273,33 @@ function Traffic({
           ))}
         </group>
       </group>
+      <group ref={ferry} position={[0, 0, -3.3]}>
+        <Brick w={0.98} h={0.11} d={0.14} color="#251f43" />
+        <Brick w={0.82} y={0.095} h={0.076} d={0.1} color="#ffc28d" />
+        <Brick w={0.84} y={0.143} h={0.024} d={0.11} color="#171c38" />
+        <Brick x={-0.12} w={0.41} y={0.19} h={0.071} d={0.1} color="#d59978" />
+        <Brick x={0.07} w={0.065} y={0.271} h={0.13} d={0.06} color="#1c1d35" />
+        <Brick x={0.97} y={-0.06} w={1.03} h={0.019} d={0.04} color="#ffba9d" />
+        <Brick
+          x={0.67}
+          y={-0.103}
+          w={0.87}
+          h={0.016}
+          d={0.03}
+          color="#de949f"
+        />
+        {Array.from({ length: 7 }, (_, i) => (
+          <Brick
+            key={i}
+            w={0.022}
+            h={0.076}
+            d={0.11}
+            x={(i - 3) * 0.113}
+            y={0.095}
+            color="#392946"
+          />
+        ))}
+      </group>
       <group ref={jet} rotation={[0, 0, 0.05]}>
         <Brick w={0.59} h={0.05} d={0.05} color="#ffd8ae" />
         {[-1, 1].map((side) => (
@@ -494,45 +335,40 @@ function Traffic({
   );
 }
 
-export function City({ studio }: { studio: StudioState }) {
-  const { night, street, view, highlight } = studio;
-  const { frame, buildings, selected } = street;
-  const slope = Math.tan(frame.pitch);
-  const sun = Math.min(3.84, frame.street * 0.21);
-  const panorama = useMap(useMemo(() => harbor(night, sun), [night, sun]));
+const blocks = [
+  [-12.7, 6.95, 1.78],
+  [-11.1, 4.8, 1.29],
+  [-9.67, 7.1, 1.46],
+  [-8.29, 5.47, 1.15],
+  [-7, 3.59, 1.3],
+  [7.9, 4.06, 1.43],
+  [9.41, 6.32, 1.49],
+  [10.72, 5.5, 0.93],
+  [12.15, 7.51, 1.74],
+];
+
+export function City({ night, active }: { night: boolean; active: boolean }) {
+  const slope = Math.tan(windowFramePitch);
+  const panorama = useMap(useMemo(() => harbor(night), [night]));
+  const suspension = useMap(useMemo(() => bridge(night), [night]));
   const reduced = useMemo(
     () => matchMedia("(prefers-reduced-motion: reduce)"),
     [],
   );
   return (
-    <group position={[frame.center, 0, back]}>
+    <group position={[-11.6, 0, back]}>
       <mesh position={[0, 6 - 6 * slope, -6]}>
         <planeGeometry args={[48, 24]} />
         <meshBasicMaterial map={panorama} />
       </mesh>
-      <group position={[0, streetLevel - 2.2 * slope, -2.2]}>
-        <Brick y={-1.5} w={34} h={3} d={0.95} color="#161831" />
-        {buildings.map((building, i) => (
-          <Tower
-            key={i}
-            building={building}
-            index={i}
-            night={night}
-            lit={selected === building || highlight === "day-" + i}
-            reduced={reduced}
-          />
-        ))}
-      </group>
-      {selected && (
-        <Billboard building={selected} width={frame.billboard} slope={slope} />
-      )}
-      <Traffic
-        active={view === "activity"}
-        night={night}
-        slope={slope}
-        reduced={reduced}
-      />
-      <Station street={street} />
+      {blocks.map(([x, h, w]) => (
+        <Apartments key={x} x={x} h={h} w={w} night={night} slope={slope} />
+      ))}
+      <mesh position={[0, 3.5 - 1.12 * slope, -1.12]}>
+        <planeGeometry args={[28, 7]} />
+        <meshBasicMaterial map={suspension} alphaTest={0.16} />
+      </mesh>
+      <Traffic active={active} night={night} slope={slope} reduced={reduced} />
     </group>
   );
 }

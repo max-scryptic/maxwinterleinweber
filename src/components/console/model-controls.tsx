@@ -2,39 +2,50 @@ import { useRef } from "react";
 import { GITHUB_PROFILE, GITHUB_USER } from "@/lib/github";
 import {
   contributions,
-  streetLevel,
+  base,
   turnPage,
   type Selection,
-  type Street,
-} from "./city-layout";
+  type ModelView,
+} from "./model-layout";
 import type { Layout } from "./placement";
-import { back, project, shot } from "./views";
+import { modelAt, project, shot } from "./views";
 import styles from "./console.module.css";
 
-export function CityControls({
-  street,
+export function ModelControls({
+  model,
   layout,
   change,
   highlight,
 }: {
-  street: Street;
+  model: ModelView;
   layout: Layout;
   change: (s: Selection) => void;
   highlight: (name: string | null) => void;
 }) {
-  const { frame, offset, limit, selected, buildings } = street;
+  const { offset, limit, selected, buildings } = model;
   const pose = shot("activity", layout);
-  const horizontal = pose.unit,
-    vertical = horizontal * Math.cos(pose.pitch);
-  const [cx, cy] = project(pose, [frame.center, 0, back]);
   const start = useRef<{ x: number; y: number } | null>(null);
   const suppressClick = useRef(false);
-  function place(x: number, y: number, width: number, height: number) {
+  function place(
+    x: number,
+    z: number,
+    width: number,
+    depth: number,
+    height = 0,
+  ) {
+    const [left, top] = project(pose, [
+      modelAt[0] + x,
+      modelAt[1] + base.top + height / 2,
+      modelAt[2] + z,
+    ]);
     return {
-      left: layout.width / 2 + cx + x * horizontal,
-      top: layout.height / 2 + cy - y * vertical,
-      width: width * horizontal,
-      height: height * vertical,
+      left: layout.width / 2 + left,
+      top: layout.height / 2 + top,
+      width: width * pose.unit,
+      height:
+        (depth * Math.sin(pose.pitch) + height * Math.cos(pose.pitch)) *
+        pose.unit,
+      rotate: -Math.atan(Math.sin(pose.pitch) * Math.tan(pose.azimuth)) + "rad",
     };
   }
   function glow(name: string) {
@@ -50,14 +61,14 @@ export function CityControls({
     };
   }
   function shift(direction: 1 | -1) {
-    const next = turnPage(street, direction);
+    const next = turnPage(model, direction);
     if (next.offset === offset) return;
     highlight(null);
     change(next);
   }
   return (
     <section
-      className={styles.skyline}
+      className={styles.maquette}
       aria-label="GitHub activity"
       onPointerDown={(e) => {
         if (e.isPrimary) {
@@ -121,17 +132,12 @@ export function CityControls({
         }
       }}
     >
-      {buildings.map(({ day, x, width, height, label }, i) => (
+      {buildings.map(({ day, x, z, height, label }, i) => (
         <button
           key={i}
           aria-label={label}
           aria-pressed={selected?.day.date === day.date}
-          style={place(
-            x,
-            streetLevel + height / 2,
-            width / 0.89,
-            height + 0.34,
-          )}
+          style={place(x, z, 0.9, 0.68, height)}
           {...glow("day-" + i)}
           onClick={() =>
             change({
@@ -147,12 +153,7 @@ export function CityControls({
             key={direction}
             aria-label={direction === 1 ? "Earlier days" : "Later days"}
             disabled={direction === 1 ? offset === limit : offset === 0}
-            style={place(
-              frame.panelX - direction * frame.panel * 0.4,
-              0.6 + frame.rise / 2,
-              frame.panel * 0.2,
-              frame.rise,
-            )}
+            style={place(-direction * base.arrowX, base.panelZ, 1, 1, 0.16)}
             {...glow("page-" + direction)}
             onClick={() => shift(direction)}
           />
@@ -165,18 +166,13 @@ export function CityControls({
           "GitHub profile of " +
           GITHUB_USER +
           (buildings.length
-            ? ", " + contributions(street.total) + " over the past year"
+            ? ", " + contributions(model.total) + " over the past year"
             : "")
         }
-        style={place(
-          frame.panelX,
-          0.6 + frame.rise / 2,
-          frame.panel * (limit ? 0.6 : 1),
-          frame.rise,
-        )}
+        style={place(0, base.panelZ, 4.74, 0.91, 0.1)}
         {...glow("github-link")}
       />
-      <output className="sr-only">{selected?.label ?? street.range}</output>
+      <output className="sr-only">{selected?.label ?? model.range}</output>
     </section>
   );
 }
