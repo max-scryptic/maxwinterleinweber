@@ -1,3 +1,4 @@
+import type { Outside } from "./city";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import {
@@ -15,9 +16,13 @@ import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 // Render once at sprite resolution. Depth discontinuities ink the far side
 // of a silhouette without adding outlines through the face of the screen.
 export function Pixels({
+  reading,
+  city,
   highlight,
   onReady,
 }: {
+  reading: boolean;
+  city: Outside | null;
   highlight: string | null;
   onReady: (ready: boolean) => void;
 }) {
@@ -117,13 +122,30 @@ export function Pixels({
     [pass],
   );
   useFrame(({ gl, scene, camera }) => {
-    const pixel = Math.max(1, Math.min(width / 660, height / 400));
+    const pixel = reading
+      ? Math.max(1, width / 1450)
+      : Math.max(1, Math.min(width / 660, height / 400));
     const w = Math.round(width / pixel),
       h = Math.round(height / pixel);
     pass.buffer.setSize(w, h);
     pass.material.uniforms.stepSize.value.set(1 / w, 1 / h);
     gl.setRenderTarget(pass.buffer);
-    gl.render(scene, camera);
+    const flight = city?.progress ?? 0;
+    if (city && flight > 0.18) {
+      gl.render(city.scene, city.camera);
+      if (flight < 0.75) {
+        const background = scene.background;
+        const clear = gl.autoClear;
+        try {
+          scene.background = null;
+          gl.autoClear = false;
+          gl.render(scene, camera);
+        } finally {
+          gl.autoClear = clear;
+          scene.background = background;
+        }
+      }
+    } else gl.render(scene, camera);
     const selected = highlight ? scene.getObjectByName(highlight) : null;
     pass.setGlow(!!selected);
     if (selected) {

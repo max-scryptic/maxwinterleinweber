@@ -53,7 +53,7 @@ function StaticGoal() {
 }
 
 export function assemblyProgress(preview: number | null) {
-  return preview === null ? 1 : preview / (preview < 0 ? -START : TARGET);
+  return preview === null ? 1 : Math.max(0, preview) / TARGET;
 }
 
 function PianoGoal() {

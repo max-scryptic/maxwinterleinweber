@@ -1,7 +1,9 @@
-import { useEffect, useMemo } from "react";
+import { useFrame } from "@react-three/fiber";
+import { MathUtils, type MeshBasicMaterial } from "three";
+import { useEffect, useMemo, useRef } from "react";
 import type { Layout } from "./placement";
 import type { Day } from "@/lib/github";
-import { back, floor, right } from "./views";
+import { back, floor, right, studioWindow } from "./views";
 import { Interior } from "./interior";
 import { art, Block, Plant } from "./shapes";
 import { AudioGear, Cord, type StudioState } from "./studio";
@@ -135,21 +137,28 @@ function poster() {
 }
 
 function Window({
+  outside,
   layout,
   night,
   days,
 }: {
+  outside: StudioState["city"];
   layout: Layout;
   night: boolean;
   days: Day[];
 }) {
+  const glass = useRef<MeshBasicMaterial>(null);
+  useFrame(() => {
+    if (glass.current)
+      glass.current.opacity =
+        1 - MathUtils.smoothstep(outside?.progress ?? 0, 0.18, 0.56);
+  }, 0.25);
   const city = useMemo(() => skyline(night, days), [night, days]);
   const brand = useMemo(() => poster(), []);
   useEffect(() => () => city.dispose(), [city]);
   useEffect(() => () => brand.dispose(), [brand]);
-  const end = layout.compact ? 1.46 : 2.52;
-  const left = -25,
-    sill = 0.6,
+  const { left, end, paneWidth } = studioWindow(layout);
+  const sill = 0.6,
     top = 13;
   const mid = (left + end) / 2;
   const wall = "#303451";
@@ -157,7 +166,12 @@ function Window({
     <>
       <mesh name="window" position={[mid, (sill + top) / 2, back - 0.21]}>
         <planeGeometry args={[end - left, top - sill]} />
-        <meshBasicMaterial map={city} />
+        <meshBasicMaterial
+          ref={glass}
+          map={city}
+          transparent
+          depthWrite={false}
+        />
       </mesh>
       <Block
         at={[-17, (floor + sill) / 2, back - 0.2]}
@@ -205,7 +219,7 @@ function Window({
       {Array.from({ length: 6 }, (_, i) => (
         <group
           key={i}
-          position={[left + ((end - left) * i) / 5, (sill + top) / 2, back]}
+          position={[left + paneWidth * i, (sill + top) / 2, back]}
         >
           <Block at={[0, 0, 0]} size={[0.26, top - sill, 0.42]} color={ink} />
           <Block
@@ -371,7 +385,12 @@ export function Room({
 }) {
   return (
     <>
-      <Window layout={layout} night={studio.night} days={studio.days} />
+      <Window
+        outside={studio.city}
+        layout={layout}
+        night={studio.night}
+        days={studio.days}
+      />
       <Interior studio={studio} />
 
       <Desk layout={layout} />

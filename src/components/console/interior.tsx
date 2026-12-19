@@ -1,23 +1,14 @@
 import { useMemo, useLayoutEffect } from "react";
 import { useGLTF } from "@react-three/drei";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useThree } from "@react-three/fiber";
 import { Box3, Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
 import { HEIGHT, OPENING, versionOf } from "@/lib/figure";
 import { assembly } from "../piano/assembly";
-import { floorFire } from "../piano/fire";
 import { studio as reflections } from "../piano/studio";
 import { Block, Plant } from "./shapes";
-import { Cord, type StudioState } from "./studio";
+import type { StudioState } from "./studio";
 import { Contact, Floor } from "./surfaces";
-import {
-  back,
-  floor,
-  grandAt,
-  grandYaw,
-  maxAt,
-  metre,
-  tripodAt,
-} from "./views";
+import { back, floor, grandAt, grandYaw, maxAt, metre } from "./views";
 
 const black = "#191931",
   cherry = "#703845",
@@ -53,21 +44,18 @@ function Grand({ progress }: { progress: number }) {
   const { scene } = useGLTF("/piano/grand.glb");
   const gl = useThree((state) => state.gl);
   const invalidate = useThree((state) => state.invalidate);
-  const { group, build, fire } = useMemo(() => {
+  const { group, build } = useMemo(() => {
     const group = new Group();
     const copy = scene.clone();
     group.add(copy);
     const build = assembly(copy, group);
-    const fire = floorFire();
-    fire.flames.position.y = 0.002;
-    group.add(fire.flames);
     copy.traverse((mesh) => {
       if (mesh instanceof Mesh) {
         mesh.castShadow = true;
         mesh.receiveShadow = true;
       }
     });
-    return { group, build, fire };
+    return { group, build };
   }, [scene]);
   useLayoutEffect(() => {
     const environment = reflections(gl);
@@ -85,22 +73,12 @@ function Grand({ progress }: { progress: number }) {
       group.traverse((mesh) => {
         if (mesh instanceof Mesh) mesh.material.dispose();
       });
-      fire.flames.traverse((object) => {
-        if (object instanceof Mesh) object.geometry.dispose();
-      });
     };
-  }, [gl, group, fire]);
+  }, [gl, group]);
   useLayoutEffect(() => {
     build(progress);
     invalidate();
   }, [build, progress, invalidate]);
-  useFrame(({ clock, invalidate }) => {
-    const animate =
-      progress < 0 &&
-      !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    fire.update(Math.max(0, -progress), animate ? clock.elapsedTime : 0);
-    if (animate) invalidate();
-  });
   return (
     <group
       position={grandAt}
@@ -109,37 +87,6 @@ function Grand({ progress }: { progress: number }) {
       name="piano"
     >
       <primitive object={group} />
-    </group>
-  );
-}
-
-function Camera() {
-  return (
-    <group position={tripodAt}>
-      {[0, 2.094, 4.189].map((a) => (
-        <group key={a} rotation={[0, a, 0]}>
-          <group position={[0, 3.7, 1.15]} rotation={[-0.301, 0, 0]}>
-            <Block at={[0, 0, 0]} size={[0.19, 7.72, 0.19]} color={black} />
-            <Block
-              at={[0, 1.92, 0]}
-              size={[0.25, 3.83, 0.25]}
-              color="#635266"
-            />
-            <Block at={[0, 0, 0]} size={[0.34, 0.3, 0.34]} color={black} />
-          </group>
-        </group>
-      ))}
-      <Cord
-        points={[
-          [0, 8, -0.58],
-          [-0.84, 4.1, -0.78],
-          [-0.84, 0.1, 1],
-          [-2, 0.08, 2.8],
-          [-3.6, 0.08, 3.4],
-          [-4.55, 0.1, 1.4],
-          [-6, 0.1, 0.7],
-        ]}
-      />
     </group>
   );
 }
@@ -298,11 +245,8 @@ export function Interior({ studio }: { studio: StudioState }) {
     <>
       <Floor />
       <Decor hideLamp={studio.view === "piano"} />
-      <Camera />
-      <group position={tripodAt}>
-        <Contact width={6} depth={5.6} />
-      </group>
-      <group visible={studio.view !== "desk" && studio.view !== "activity"}>
+
+      <group visible={studio.view !== "desk"}>
         <Max />
         <group position={maxAt}>
           <Contact width={6.4} depth={4.5} />
