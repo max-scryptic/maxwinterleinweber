@@ -505,7 +505,7 @@ body:has(.room[data-busy="true"]) {
 }
 .dock button:hover,
 .branding button:hover,
-.closeScan:hover {
+.scans button:hover {
   background: #39364c;
 }
 .dock button[aria-current] {
@@ -527,7 +527,7 @@ body:has(.room[data-busy="true"]) {
   position: absolute;
   left: 50%;
   top: 12%;
-  transform: translate(-50%, -85%) rotate(var(--label-angle));
+  transform: translate(-50%, -85%) rotate(var(--label-angle, 0rad));
   color: #fff1d7;
   background: #101325ed;
   white-space: nowrap;
@@ -542,34 +542,46 @@ body:has(.room[data-busy="true"]) {
   opacity: 1;
 }
 .scans {
-  background: var(--glass);
-  border: var(--line);
-  z-index: 4;
   position: absolute;
-  border-radius: 20px;
-  box-shadow: 0 16px 42px #05051350;
-  max-height: calc(100dvh - 190px);
-  overflow: auto;
-  padding: clamp(18px, 2vw, 32px);
-  animation: power 0.25s ease-out;
-  backdrop-filter: blur(18px);
-}
-.scans {
-  right: 7%;
-  top: 50%;
-  translate: 0 -50%;
-}
-.scans {
-  width: min(410px, 44vw);
-}
-.closeScan {
+  z-index: 4;
+  bottom: calc(var(--edge) + 74px);
+  left: 50%;
+  translate: -50% 0;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 10px 17px;
-  border-radius: 999px;
-  font-size: 14px;
-  margin: 0 0 10px auto;
+  padding: 4px;
+  border: var(--line);
+  background: var(--glass);
+  border-radius: 32px;
+  font-size: clamp(11px, 3.1vw, 13px);
+  white-space: nowrap;
+}
+.scans button,
+.scans output {
+  display: grid;
+  place-items: center;
+  border-radius: 24px;
+  min-width: 38px;
+  height: 38px;
+  padding: 0 clamp(6px, 2.3vw, 15px);
+}
+.scans button[aria-label] {
+  padding: 0;
+}
+.scans output {
+  color: #ffe5bd;
+  font-variant-numeric: tabular-nums;
+  min-width: 4.5em;
+  padding: 0;
+}
+.scans span {
+  height: 20px;
+  border-left: var(--line);
+  margin: 0 4px;
+}
+.scans button[aria-pressed="true"] {
+  color: #141024;
+  background: #ffe5bd;
 }
 .flip,
 .profile {
@@ -643,7 +655,24 @@ body:has(.room[data-busy="true"]) {
   background: #245bc3;
   border-radius: 50%;
 }
-.magnet {
+.paperTarget {
+  position: absolute;
+  z-index: 3;
+  translate: -50% -50%;
+  cursor: zoom-in;
+  touch-action: manipulation;
+}
+.paperTarget:focus-visible {
+  outline: 2px solid #8ccfff;
+  outline-offset: 3px;
+}
+.paperTarget[aria-label="Show both pages"] {
+  cursor: zoom-out;
+}
+.room > .paperTarget span {
+  display: none;
+}
+.savingsSlider {
   position: absolute;
   z-index: 3;
   translate: -50% -50%;
@@ -651,10 +680,10 @@ body:has(.room[data-busy="true"]) {
   cursor: ew-resize;
   outline: none;
 }
-.stage[data-view="piano"] {
+.stage:is([data-view="piano"], [data-view="scans"]) {
   cursor: grab;
 }
-.stage[data-view="piano"]:active {
+.stage:is([data-view="piano"], [data-view="scans"]):active {
   cursor: grabbing;
 }
 .pan {
@@ -725,7 +754,7 @@ body:has(.room[data-busy="true"]) {
     bottom: 126px;
   }
   .scans {
-    max-height: calc(100dvh - 205px);
+    bottom: 128px;
   }
 }
 @media (max-width: 719px), (max-aspect-ratio: 1/1) {
@@ -744,14 +773,6 @@ body:has(.room[data-busy="true"]) {
   .status {
     top: 76px;
     font-size: 12px;
-  }
-  .scans {
-    width: min(92vw, 460px);
-    right: auto;
-    left: 50%;
-    top: auto;
-    bottom: 125px;
-    translate: -50% 0;
   }
 }
 @media (max-width: 540px) {
@@ -799,8 +820,7 @@ body:has(.room[data-busy="true"]) {
     max-width: 16vw;
   }
   .scans {
-    max-height: calc(100dvh - 122px);
-    padding: 12px;
+    bottom: 58px;
   }
   .pan {
     bottom: 62px;
@@ -869,6 +889,84 @@ body:has(.room[data-busy="true"]) {
       100% 0%,
       100% 0%,
       100% 0%;
+  }
+}
+/* Darken the glass from both edges, then let the last phosphor line
+   collapse into a point. The shutter owns the navigation completion event. */
+.tube .shutdown {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background:
+    linear-gradient(#131326, #101020) top,
+    linear-gradient(#101020, #101020) bottom;
+  background-repeat: no-repeat;
+  animation: closeTube 490ms ease-in both;
+}
+.shutdown span {
+  width: 100%;
+  height: 0.85%;
+  border-radius: 50%;
+  background: #f6ffff;
+  box-shadow:
+    0 0 0.8cqw #afffff,
+    0 0 2cqw #76c6ff;
+  animation: beam 480ms ease-out both;
+}
+@keyframes closeTube {
+  0% {
+    background-size: 100% 0%;
+  }
+  40%,
+  100% {
+    background-size: 100% 51%;
+  }
+}
+@keyframes beam {
+  0%,
+  31% {
+    opacity: 0;
+    width: 100%;
+    height: 0;
+  }
+  41% {
+    opacity: 1;
+    width: 100%;
+    height: 1.2cqw;
+  }
+  60% {
+    opacity: 1;
+    width: 90%;
+    height: 0.3cqw;
+  }
+  77% {
+    opacity: 1;
+    width: 1.2cqw;
+    height: 1.2cqw;
+  }
+  100% {
+    opacity: 0;
+    width: 0.1cqw;
+    height: 0.1cqw;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tube .shutdown {
+    background: #101020;
+    animation: dimTube 120ms linear both;
+  }
+  .shutdown span {
+    display: none;
+  }
+}
+@keyframes dimTube {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 .tube iframe {

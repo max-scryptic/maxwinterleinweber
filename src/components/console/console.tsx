@@ -36,7 +36,15 @@ import {
   Details,
   type DeskSelection,
 } from "./navigation";
-import { roomWidth, shot, type TvState, type View } from "./views";
+import { OPENING, type VersionId } from "@/lib/figure";
+import {
+  backView,
+  isScan,
+  roomWidth,
+  shot,
+  type TvState,
+  type View,
+} from "./views";
 import { currentTheme, watchTheme } from "@/lib/theme";
 import {
   arrangement,
@@ -134,6 +142,9 @@ function Screen({
 
 export function Console({ pixelFont, tracks, days }: StudioProps) {
   const [tv, setTv] = useState<TvState>({ mode: "off" });
+  const [shutdown, setShutdown] = useState<View | null>(null);
+  const [scan, setScan] = useState<VersionId>(OPENING);
+  const [loadedScan, setLoadedScan] = useState<VersionId>(OPENING);
   const watching = tv.mode === "watching";
   const [channel, setChannel] = useState(0);
   const [pressed, setPressed] = useState<string | null>(null);
@@ -312,9 +323,10 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
   // Open on the desk and Max when the room is wider than the screen.
   const extent = Math.max(0, (roomUnit * roomWidth - layout.width) / 2);
   const shift = Math.min(extent, Math.max(-extent, pan ?? roomUnit * 9));
-  const go = useCallback(
+  const travel = useCallback(
     (next: View) => {
       if (busy) return;
+      setShutdown(null);
       pending.current = null;
       if (next !== "videos") setTv({ mode: "off" });
       else
@@ -326,13 +338,34 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
       setGlow(null);
       setHover(null);
       scrub(null);
-      setAngle(0);
+      if (!isScan(next)) {
+        setScan(OPENING);
+        setAngle(0);
+      }
       if (next === "activity")
         setCity((previous) => previous ?? outside(timeline(days)));
       setView(next);
     },
     [busy, days],
   );
+  // Keep the camera and the live picture in place until the CRT has cooled.
+  const go = useCallback(
+    (next: View) => {
+      if (shutdown) return;
+      if (
+        view === "videos" &&
+        arrived === view &&
+        !busy &&
+        tv.mode !== "off" &&
+        next !== "videos"
+      ) {
+        setGlow(null);
+        setShutdown(next);
+      } else travel(next);
+    },
+    [view, arrived, busy, tv.mode, shutdown, travel],
+  );
+
   useEffect(() => {
     function escape(event: KeyboardEvent) {
       if (
@@ -340,7 +373,7 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
         !event.defaultPrevented &&
         !document.querySelector("dialog[open]")
       ) {
-        go(watching ? "videos" : view === "badge" ? "about" : "room");
+        go(backView(view, watching));
       }
     }
     window.addEventListener("keydown", escape);
@@ -446,12 +479,17 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
       )}
       <div
         className={styles.stage}
-        data-view={view}
+        data-view={isScan(view) ? "scans" : view === "savings" ? "piano" : view}
         onPointerDown={(e) => {
-          if ((view === "room" && extent > 0) || view === "piano")
+          if (
+            (view === "room" && extent > 0) ||
+            view === "piano" ||
+            view === "savings" ||
+            isScan(view)
+          )
             drag.current = {
               x: e.clientX,
-              from: view === "piano" ? angle : shift,
+              from: view === "room" ? shift : angle,
               moved: false,
             };
         }}
@@ -463,8 +501,9 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
           start.moved = true;
           e.currentTarget.setPointerCapture(e.pointerId);
           setGlow(null);
-          if (view === "piano")
-            setAngle(Math.max(-0.12, Math.min(0.68, start.from + dx * 0.004)));
+          if (view === "piano" || view === "savings")
+            setAngle(Math.max(-0.25, Math.min(0.51, start.from + dx * 0.004)));
+          else if (isScan(view)) setAngle(start.from + dx * 0.012);
           else setPan(Math.max(-extent, Math.min(extent, start.from + dx)));
         }}
         onPointerUp={() => {
@@ -492,6 +531,8 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
                   view,
                   pan: shift,
                   angle,
+                  scan,
+                  onScanReady: setLoadedScan,
                   preview,
                   night,
                   light,
@@ -691,6 +732,7 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
       {view === "videos" && (
         <VideoControls
           tv={tv}
+          onShutdown={shutdown ? () => travel(shutdown) : undefined}
           setTv={setTv}
           tune={setChannel}
           press={setPressed}
@@ -703,17 +745,22 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
           player={player}
         />
       )}
-      {ready && arrived === view && !busy && (
-        <Details
-          go={go}
-          highlight={setGlow}
-          layout={layout}
-          view={view}
-          angle={angle}
-          preview={preview}
-          scrub={scrub}
-        />
-      )}
+      {ready &&
+        (arrived === view || (isScan(arrived) && isScan(view))) &&
+        !busy && (
+          <Details
+            go={go}
+            scan={scan}
+            loading={scan !== loadedScan}
+            selectScan={setScan}
+            highlight={setGlow}
+            layout={layout}
+            view={view}
+            angle={angle}
+            preview={preview}
+            scrub={scrub}
+          />
+        )}
       <dialog
         ref={controls}
         aria-label="CD player"

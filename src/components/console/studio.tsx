@@ -1,5 +1,6 @@
 import type { Outside } from "./city";
 import { CatmullRomCurve3, Vector3 } from "three";
+import type { VersionId } from "@/lib/figure";
 import type { Day } from "@/lib/github";
 import type { TvState, View } from "./views";
 import type { Track } from "@/lib/music";
@@ -26,6 +27,8 @@ export type StudioState = {
   pan: number;
   preview: number | null;
   angle: number;
+  scan: VersionId;
+  onScanReady: (scan: VersionId) => void;
   night: boolean;
   highlight: string | null;
   tracks: Track[];
