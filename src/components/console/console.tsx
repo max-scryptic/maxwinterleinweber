@@ -36,8 +36,7 @@ import {
   Details,
   type DeskSelection,
 } from "./navigation";
-import { assemblyProgress } from "../goals";
-import { roomWidth, shot, type View } from "./views";
+import { roomWidth, shot, type TvState, type View } from "./views";
 import { currentTheme, watchTheme } from "@/lib/theme";
 import {
   arrangement,
@@ -134,7 +133,8 @@ function Screen({
 }
 
 export function Console({ pixelFont, tracks, days }: StudioProps) {
-  const [video, setVideo] = useState<number | null>(null);
+  const [tv, setTv] = useState<TvState>({ mode: "off" });
+  const watching = tv.mode === "watching";
   const [channel, setChannel] = useState(0);
   const [pressed, setPressed] = useState<string | null>(null);
   const [view, setView] = useState<View>("room");
@@ -196,8 +196,10 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
     observer.observe(machine.current!);
     let active = true;
     const media = player.current!;
-    document.fonts
-      .load("16px " + pixelFont.split(",")[0])
+    Promise.all([
+      document.fonts.load("16px " + pixelFont.split(",")[0]),
+      document.fonts.load("700 16px Kalam"),
+    ])
       .catch(() => undefined)
       .then(() => {
         if (active) setFontReady(true);
@@ -314,7 +316,11 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
     (next: View) => {
       if (busy) return;
       pending.current = null;
-      setVideo(null);
+      if (next !== "videos") setTv({ mode: "off" });
+      else
+        setTv((state) =>
+          state.mode === "watching" ? { mode: "channels" } : state,
+        );
       setPressed(null);
       setGear(null);
       setGlow(null);
@@ -334,12 +340,12 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
         !event.defaultPrevented &&
         !document.querySelector("dialog[open]")
       ) {
-        go(video === null ? "room" : "videos");
+        go(watching ? "videos" : view === "badge" ? "about" : "room");
       }
     }
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [go, video]);
+  }, [go, watching, view]);
 
   function rest() {
     setStage("idle");
@@ -389,9 +395,7 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
   return (
     <div className={styles.room} data-busy={busy}>
       {!ready && <StudioLoader />}
-      {ready && !busy && (
-        <Navigation view={view} go={go} watching={video !== null} />
-      )}
+      {ready && !busy && <Navigation view={view} go={go} watching={watching} />}
       <div className={styles.header} hidden={busy || !ready} inert={busy}>
         {ready && track !== null ? (
           <button
@@ -482,12 +486,13 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
                 studio={{
                   city,
                   channel,
+                  tvMode: tv.mode,
                   pressed,
                   days,
                   view,
                   pan: shift,
                   angle,
-                  progress: view === "piano" ? assemblyProgress(preview) : 1,
+                  preview,
                   night,
                   light,
                   playing,
@@ -685,8 +690,8 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
       {inCity && city && <CityControls clock={city.clock} />}
       {view === "videos" && (
         <VideoControls
-          video={video}
-          watch={setVideo}
+          tv={tv}
+          setTv={setTv}
           tune={setChannel}
           press={setPressed}
           sound={sound}
@@ -699,7 +704,15 @@ export function Console({ pixelFont, tracks, days }: StudioProps) {
         />
       )}
       {ready && arrived === view && !busy && (
-        <Details layout={layout} view={view} preview={preview} scrub={scrub} />
+        <Details
+          go={go}
+          highlight={setGlow}
+          layout={layout}
+          view={view}
+          angle={angle}
+          preview={preview}
+          scrub={scrub}
+        />
       )}
       <dialog
         ref={controls}

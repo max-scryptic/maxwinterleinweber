@@ -5,8 +5,8 @@ import { channels } from "@/lib/channels";
 import { art, Block } from "./shapes";
 import { Contact } from "./surfaces";
 import { Cord } from "./studio";
-import { stationArt } from "./tv-art";
-import { television, tvGlass, tvKeys, tvKeyY } from "./views";
+import { standbyGlass, stationArt } from "./tv-art";
+import { television, tvGlass, tvKeys, tvKeyY, type TvState } from "./views";
 
 const trim = "#151425";
 const avatars = channels.map((channel) => channel.avatar.src);
@@ -14,12 +14,16 @@ const avatars = channels.map((channel) => channel.avatar.src);
 function Key({
   button,
   pressed,
+  mode,
 }: {
   button: (typeof tvKeys)[number];
   pressed: string | null;
+  mode: TvState["mode"];
 }) {
   const { x, id, width } = button;
   const name = "tv-" + id;
+  const exit = id === "channel" && mode === "watching";
+  const inactive = mode === "off" && id !== "power";
   const map = useMemo(
     () =>
       art(384, 144, (c) => {
@@ -27,7 +31,8 @@ function Key({
         c.font = "bold 47px monospace";
         c.textAlign = "center";
         c.fillStyle = id === "power" ? "#fff3d6" : "#151528";
-        if (id === "channel") c.fillText("YouTube ↗", 128, 65, 239);
+        if (id === "channel")
+          c.fillText(exit ? "← Exit" : "YouTube ↗", 128, 65, 239);
         else if (id === "power") {
           c.scale(256 / 96, 1);
           c.lineWidth = 7;
@@ -50,7 +55,7 @@ function Key({
           c.fill();
         }
       }),
-    [id],
+    [id, exit],
   );
   useEffect(() => () => map.dispose(), [map]);
   return (
@@ -73,7 +78,15 @@ function Key({
           at={[0, 0, 0.108]}
           size={[width, 0.58, 0.144]}
           radius={0.05}
-          color={id === "power" ? "#ff593e" : "#eadfc6"}
+          color={
+            id === "power"
+              ? "#ff593e"
+              : inactive
+                ? "#9d9086"
+                : exit
+                  ? "#85e4e8"
+                  : "#eadfc6"
+          }
         />
         <mesh position={[0, 0, 0.182]}>
           <planeGeometry args={[width * 0.91, 0.49]} />
@@ -154,13 +167,19 @@ function Cabinet() {
 export function Television({
   index,
   pressed,
+  mode,
 }: {
   index: number;
   pressed: string | null;
+  mode: TvState["mode"];
 }) {
   const portrait = useLoader(TextureLoader, avatars)[index]
     .image as HTMLImageElement;
-  const station = useMemo(() => stationArt(index, portrait), [index, portrait]);
+  const off = mode === "off";
+  const station = useMemo(
+    () => (off ? standbyGlass() : stationArt(index, portrait)),
+    [off, index, portrait],
+  );
   useEffect(() => () => station.dispose(), [station]);
   return (
     <group position={television.at} rotation={[0, television.yaw, 0]}>
@@ -177,7 +196,7 @@ export function Television({
       />
       <pointLight
         position={[0, 1, 5]}
-        intensity={58}
+        intensity={off ? 12 : 58}
         distance={10}
         color="#ffdfa9"
       />
@@ -265,10 +284,10 @@ export function Television({
         ))}
         <mesh position={[1.95, tvKeyY, 0.025]}>
           <circleGeometry args={[0.052, 10]} />
-          <meshBasicMaterial color="#73ffc9" />
+          <meshBasicMaterial color={off ? "#ff4725" : "#73ffc9"} />
         </mesh>
         {tvKeys.map((button) => (
-          <Key key={button.id} button={button} pressed={pressed} />
+          <Key key={button.id} button={button} mode={mode} pressed={pressed} />
         ))}
       </group>
     </group>

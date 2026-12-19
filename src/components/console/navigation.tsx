@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  RotateCw,
   ChevronLeft,
   ChevronRight,
   Armchair,
@@ -10,17 +11,20 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Portrait } from "../portrait";
 import { profiles } from "../social-links";
-import { Progress } from "../goals";
+import { SavingsControl } from "./savings-control";
 import type { Track } from "@/lib/music";
 import { discPosition, type Layout, type Point } from "./placement";
 import { projects } from "./projects";
 import {
-  notePose,
-  noteTilt,
-  paperWidth,
+  badgePin,
+  badgeWidth,
+  badgeAspect,
+  profilePosition,
+  profileWidth,
+  pianoBoard,
   maxAt,
   television,
   project,
@@ -55,8 +59,17 @@ export function Navigation({
         {view === "room" ? (
           <h1>Max Winter-Leinweber</h1>
         ) : (
-          <button onClick={() => go(watching ? "videos" : "room")}>
-            <ArrowLeft size={17} /> {watching ? "Channels" : "Back to room"}
+          <button
+            onClick={() =>
+              go(watching ? "videos" : view === "badge" ? "about" : "room")
+            }
+          >
+            <ArrowLeft size={17} />{" "}
+            {watching
+              ? "Back to channels"
+              : view === "badge"
+                ? "Back to Max"
+                : "Back to room"}
           </button>
         )}
       </div>
@@ -65,7 +78,11 @@ export function Navigation({
           <button
             key={id}
             onClick={() => go(id)}
-            aria-current={view === id ? "location" : undefined}
+            aria-current={
+              (view === "badge" ? "about" : view) === id
+                ? "location"
+                : undefined
+            }
           >
             <Icon size={18} />
             {label}
@@ -184,6 +201,7 @@ export function Hotspots({
       </button>
     );
   }
+  const board = pianoBoard(layout);
   const tv = place(television.at, 6.1, 4.2, -0.09);
   return (
     <div className={styles.hotspots}>
@@ -199,12 +217,17 @@ export function Hotspots({
         </button>
       ))}
       <button
-        style={place(notePose(layout, false), 2.2, 2.6, -0.16)}
-        {...glow("note")}
-        aria-label="Read Max’s note"
-        onClick={() => go("about")}
+        style={place(
+          board.center,
+          board.width * Math.cos(pose.azimuth),
+          board.height * Math.cos(pose.pitch),
+          -Math.atan(Math.tan(pose.azimuth) * Math.sin(pose.pitch)),
+        )}
+        {...glow("savings-board")}
+        aria-label="Piano savings plan"
+        onClick={() => go("piano")}
       >
-        <span>About Max</span>
+        <span>Piano savings</span>
       </button>
       {tv.left + tv.width / 2 > 12 && (
         <button
@@ -250,10 +273,55 @@ export function Hotspots({
   );
 }
 
-function About({ layout }: { layout: Layout }) {
-  const [inspect, setInspect] = useState(false);
+function About({
+  layout,
+  go,
+  highlight,
+}: {
+  layout: Layout;
+  go: Navigate;
+  highlight: (name: string | null) => void;
+}) {
   const pose = shot("about", layout);
-  const [x, y] = project(pose, notePose(layout, true));
+  const [x, y] = project(pose, badgePin);
+  return (
+    <button
+      className={styles.flip}
+      aria-label="Flip Max’s name badge"
+      style={{
+        width: pose.unit * badgeWidth,
+        height: (pose.unit * badgeWidth) / badgeAspect,
+        left: layout.width / 2 + x,
+        top: layout.height / 2 + y,
+      }}
+      onClick={() => go("badge")}
+      onPointerEnter={() => highlight("badge")}
+      onPointerLeave={() => highlight(null)}
+      onFocus={() => highlight("badge")}
+      onBlur={() => highlight(null)}
+    >
+      <span>
+        <RotateCw size={15} /> Flip badge
+      </span>
+    </button>
+  );
+}
+
+function Profile({ layout, go }: { layout: Layout; go: Navigate }) {
+  const [inspect, setInspect] = useState(false);
+  const pose = shot("badge", layout);
+  const [x, y] = project(pose, profilePosition(layout));
+  useEffect(() => {
+    if (!inspect) return;
+    function close(event: KeyboardEvent) {
+      if (event.key !== "Escape" || document.querySelector("dialog[open]"))
+        return;
+      event.preventDefault();
+      setInspect(false);
+    }
+    window.addEventListener("keydown", close, true);
+    return () => window.removeEventListener("keydown", close, true);
+  }, [inspect]);
   if (inspect)
     return (
       <section className={styles.scans}>
@@ -265,19 +333,28 @@ function About({ layout }: { layout: Layout }) {
     );
   return (
     <section
-      className={styles.note}
+      className={styles.profile}
       style={{
-        width: pose.unit * paperWidth,
+        width: pose.unit * profileWidth,
+        aspectRatio: badgeAspect,
         left: layout.width / 2 + x,
         top: layout.height / 2 + y,
-        transform: "translate(-50%,-50%) rotate(" + noteTilt + "rad)",
       }}
     >
       <h2 className="sr-only">Max Winter-Leinweber</h2>
       <p className="sr-only">
         Indie hacker, former electronic music producer, occasional YouTuber.
       </p>
-      <button aria-label="Explore scans" onClick={() => setInspect(true)} />
+      <button
+        className={styles.returnBadge}
+        aria-label="Flip badge back"
+        onClick={() => go("about")}
+      />
+      <button
+        className={styles.photo}
+        aria-label="Explore scans"
+        onClick={() => setInspect(true)}
+      />
       <nav aria-label="Max’s social profiles">
         {profiles.map(({ platform, href }) => (
           <a
@@ -294,26 +371,36 @@ function About({ layout }: { layout: Layout }) {
 }
 
 export function Details({
+  go,
+  highlight,
   layout,
   view,
+  angle,
   preview,
   scrub,
 }: {
+  go: Navigate;
+  highlight: (name: string | null) => void;
   layout: Layout;
   view: View;
+  angle: number;
   preview: number | null;
   scrub: (value: number | null) => void;
 }) {
   switch (view) {
     case "about":
-      return <About layout={layout} />;
+      return <About layout={layout} go={go} highlight={highlight} />;
+    case "badge":
+      return <Profile layout={layout} go={go} />;
     case "piano":
       return (
-        <section className={styles.savings} data-theme="dark">
-          <h2>Steinway Model D</h2>
-          <span>Drag to rotate</span>
-          <Progress preview={preview} scrub={scrub} />
-        </section>
+        <SavingsControl
+          layout={layout}
+          angle={angle}
+          preview={preview}
+          scrub={scrub}
+          highlight={highlight}
+        />
       );
     default:
       return null;

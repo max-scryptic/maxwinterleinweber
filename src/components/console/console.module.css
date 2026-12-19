@@ -1,3 +1,9 @@
+@font-face {
+  font-family: Kalam;
+  src: url("/fonts/kalam-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
 .frame {
   position: fixed;
   inset: 0;
@@ -535,8 +541,7 @@ body:has(.room[data-busy="true"]) {
 .hotspots > *:is(:hover, :focus-visible) span {
   opacity: 1;
 }
-.scans,
-.savings {
+.scans {
   background: var(--glass);
   border: var(--line);
   z-index: 4;
@@ -557,11 +562,6 @@ body:has(.room[data-busy="true"]) {
 .scans {
   width: min(410px, 44vw);
 }
-.savings h2 {
-  font-family: var(--font-serif);
-  font-weight: 400;
-  line-height: 1.1;
-}
 .closeScan {
   display: flex;
   align-items: center;
@@ -571,36 +571,70 @@ body:has(.room[data-busy="true"]) {
   font-size: 14px;
   margin: 0 0 10px auto;
 }
-.note {
+.flip,
+.profile {
   position: absolute;
-  aspect-ratio: 5/6;
-  pointer-events: none;
+  translate: -50% -50%;
+  z-index: 3;
 }
-.note button,
-.note a {
-  pointer-events: auto;
+.flip {
+  min-width: 58px;
+  min-height: 44px;
 }
-.note button {
+.flip span {
   position: absolute;
-  left: 62%;
-  top: 10.2%;
-  width: 36.5%;
-  height: 37%;
-  rotate: 0.103rad;
+  top: calc(100% + 16px);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  padding: 9px 13px;
+  font-size: 13px;
+  color: #fff2df;
+  border-radius: 24px;
+  border: var(--line);
+  background: var(--glass);
+  box-shadow: 0 3px 12px #10122755;
 }
-.note nav {
+.flip span::before {
   position: absolute;
-  inset: 84.9% 0 0;
+  content: "";
+  bottom: 100%;
+  left: 50%;
+  height: 16px;
+  border-left: 1px solid #ffefd6;
+}
+.flip:is(:hover, :focus-visible) span {
+  background: #254875;
+  border-color: #8ec7ff;
+}
+.returnBadge {
+  position: absolute;
+  inset: 0;
+}
+.photo {
+  position: absolute;
+  left: 68.5%;
+  top: 13.4%;
+  width: 27.5%;
+  height: 53.125%;
+  rotate: 0.06rad;
+}
+.profile nav {
+  position: absolute;
+  inset: 79.2% 0 0;
   display: grid;
-  grid-template-columns: 315fr 160fr 325fr;
+  grid-template-columns: 2fr 1fr 2fr;
 }
-.note button:is(:hover, :focus-visible) {
+.photo:is(:hover, :focus-visible) {
   box-shadow: 0 0 12px 3px #508cf8;
 }
-.note a {
+.profile a {
   position: relative;
 }
-.note a:is(:hover, :focus-visible)::after {
+.profile a:is(:hover, :focus-visible)::after {
   content: "";
   position: absolute;
   inset: 71% 11% auto;
@@ -609,22 +643,13 @@ body:has(.room[data-busy="true"]) {
   background: #245bc3;
   border-radius: 50%;
 }
-.savings {
-  bottom: calc(var(--edge) + 77px);
-  left: 50%;
-  translate: -50% 0;
-  width: min(560px, 92vw);
-  padding: 16px 22px;
-}
-.savings h2 {
-  font-size: 26px;
-  display: inline;
-}
-.savings > span {
-  float: right;
-  font-size: 12px;
-  color: #edceac;
-  margin-top: 8px;
+.magnet {
+  position: absolute;
+  z-index: 3;
+  translate: -50% -50%;
+  touch-action: none;
+  cursor: ew-resize;
+  outline: none;
 }
 .stage[data-view="piano"] {
   cursor: grab;
@@ -665,14 +690,6 @@ body:has(.room[data-busy="true"]) {
     font-size: 12px;
   }
 }
-.savings > div {
-  margin-top: 12px;
-  color: #ffe9cd;
-}
-.savings h3,
-.savings p {
-  color: #edd9bd;
-}
 @media (max-width: 1150px) {
   .header .nowPlaying,
   .header > span:not(:empty) {
@@ -704,12 +721,10 @@ body:has(.room[data-busy="true"]) {
     min-width: 40px;
     padding: 10px;
   }
-  .savings,
   .pan {
     bottom: 126px;
   }
-  .scans,
-  .savings {
+  .scans {
     max-height: calc(100dvh - 205px);
   }
 }
@@ -752,13 +767,15 @@ body:has(.room[data-busy="true"]) {
   .header {
     bottom: 80px;
   }
-  .savings {
-    padding: 14px;
+}
+@media (max-width: 360px) {
+  .branding button {
+    font-size: 11px;
+    gap: 4px;
+    padding-inline: 7px;
   }
-  .savings h3,
-  .savings p {
-    font-size: 10px;
-    letter-spacing: 0;
+  .switches {
+    transform: scale(0.77);
   }
 }
 @media (max-height: 540px) and (orientation: landscape) {
@@ -781,21 +798,12 @@ body:has(.room[data-busy="true"]) {
   .header .nowPlaying {
     max-width: 16vw;
   }
-  .savings,
   .scans {
     max-height: calc(100dvh - 122px);
     padding: 12px;
   }
-  .savings,
   .pan {
     bottom: 62px;
-  }
-  .savings h2,
-  .savings > span {
-    display: none;
-  }
-  .savings > div {
-    margin: 0;
   }
 }
 .tv {
@@ -827,6 +835,41 @@ body:has(.room[data-busy="true"]) {
   border-radius: 5% / 9%;
   background: transparent;
   color: #fff1dc;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tube::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+    background:
+      linear-gradient(#101020, #101020) top,
+      linear-gradient(#101020, #101020) bottom,
+      linear-gradient(#dbfaff, #dbfaff) center;
+    background-repeat: no-repeat;
+    animation: powerOn 320ms ease-out forwards;
+  }
+}
+@keyframes powerOn {
+  0% {
+    background-size:
+      100% 50%,
+      100% 50%,
+      0% 2%;
+  }
+  30% {
+    background-size:
+      100% 49%,
+      100% 49%,
+      100% 2%;
+  }
+  100% {
+    background-size:
+      100% 0%,
+      100% 0%,
+      100% 0%;
+  }
 }
 .tube iframe {
   display: block;

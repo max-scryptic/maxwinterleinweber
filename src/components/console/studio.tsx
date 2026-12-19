@@ -1,7 +1,7 @@
 import type { Outside } from "./city";
 import { CatmullRomCurve3, Vector3 } from "three";
 import type { Day } from "@/lib/github";
-import type { View } from "./views";
+import type { TvState, View } from "./views";
 import type { Track } from "@/lib/music";
 import { Block } from "./shapes";
 import { pianoKeys, type Layout, type Point } from "./placement";
@@ -19,11 +19,12 @@ export function Cord({ points }: { points: Point[] }) {
 export type StudioState = {
   city: Outside | null;
   channel: number;
+  tvMode: TvState["mode"];
   pressed: string | null;
   days: Day[];
   view: View;
   pan: number;
-  progress: number;
+  preview: number | null;
   angle: number;
   night: boolean;
   highlight: string | null;

@@ -3,6 +3,27 @@ import { art } from "./shapes";
 
 const channelColors = ["#ff9959", "#c6a5ff", "#72f1d5"];
 
+// A faint window reflection on the curved glass while the tube is dark.
+export function standbyGlass() {
+  return art(256, 144, (c) => {
+    c.beginPath();
+    c.roundRect(0, 0, 256, 144, 13);
+    c.clip();
+    const glass = c.createRadialGradient(78, 28, 4, 120, 68, 142);
+    glass.addColorStop(0, "#302e45");
+    glass.addColorStop(0.68, "#161628");
+    glass.addColorStop(1, "#090914");
+    c.fillStyle = glass;
+    c.fillRect(0, 0, 256, 144);
+    const reflection = c.createLinearGradient(0, 0, 0, 116);
+    reflection.addColorStop(0, "#9dc2ff24");
+    reflection.addColorStop(1, "#9dc2ff00");
+    c.fillStyle = reflection;
+    c.transform(1, 0, -0.45, 1, 0, 0);
+    for (const x of [24, 55, 86]) c.fillRect(x, 0, 28, 116);
+  });
+}
+
 export function stationArt(index: number, portrait: HTMLImageElement) {
   const channel = channels[index];
   const accent = channelColors[index];

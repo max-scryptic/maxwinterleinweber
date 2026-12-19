@@ -6,30 +6,15 @@ import { use3D } from "./view-mode";
 import { useState, type PointerEvent } from "react";
 import { GrandPiano, type PianoStatus } from "./piano/piano";
 
-/*
- * A new Steinway Model D, the concert grand and the top of the range, at the
- * top of its 2026 UK price range (£200,000 to £250,000+).
- */
-const TARGET = 250_000;
-
-// Where the count started: £80,000 of debt to clear before saving begins.
-const START = -80_000;
-
-// Where things stand now. Move this as the debt is paid and the savings grow.
-const CURRENT = -80_000;
-
-// What one block of the bar is worth.
-const BLOCK = 10_000;
-
-const gbp = new Intl.NumberFormat("en-GB", {
-  style: "currency",
-  currency: "GBP",
-  maximumFractionDigits: 0,
-});
-
-// Short form for the markers under the bar: -£80k, £0, £250k.
-const short = (value: number) =>
-  `${value < 0 ? "-" : ""}£${Math.abs(value) / 1000}${value === 0 ? "" : "k"}`;
+import {
+  assemblyProgress,
+  START,
+  TARGET,
+  CURRENT,
+  BLOCK,
+  gbp,
+  short,
+} from "@/lib/piano-goal";
 
 export function Goals() {
   return (
@@ -50,10 +35,6 @@ function StaticGoal() {
       <Progress preview={null} />
     </>
   );
-}
-
-export function assemblyProgress(preview: number | null) {
-  return preview === null ? 1 : Math.max(0, preview) / TARGET;
 }
 
 function PianoGoal() {
@@ -81,7 +62,7 @@ function PianoGoal() {
  * gold, debt still owed is red and what is left to save is empty. A marker
  * under the bar shows £0, where the debt is cleared and the saving starts.
  */
-export function Progress({
+function Progress({
   preview,
   scrub,
 }: {
