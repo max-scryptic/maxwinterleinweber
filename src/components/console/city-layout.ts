@@ -1,57 +1,84 @@
 import type { Day } from "@/lib/github";
+import type { skylineFrame } from "./views";
 
-// Fold the calendar into two banks of seven streets. Newer weeks sit on
-// the far bank so tall buildings don't hide the beginning of the year.
-export function lots(days: Day[]) {
-  const peak = Math.max(1, ...days.map((d) => d.count));
-  const offset = days.length ? new Date(days[0].date).getUTCDay() : 0;
-  const columns = Math.max(1, Math.ceil((days.length + offset) / 14));
-  const split = Math.ceil(columns / 2);
-  const buildings = days.map(({ count, level }, i) => {
-    const week = Math.floor((i + offset) / 7),
-      col = week % columns;
-    const x = col - (columns - 1) / 2 + (col < split ? -0.8 : 0.8);
-    const z = ((i + offset) % 7) - 3 + (week < columns ? 4.65 : -4.65);
-    const strength = Math.sqrt(count / peak);
-    return { x, z, level, height: 0.18 + strength * 6.8, strength };
-  });
-  return { buildings, columns, split };
+type Frame = ReturnType<typeof skylineFrame>;
+export type Selection = { offset: number; day: string | null };
+export const streetLevel = 2.42;
+
+const date = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+export function dateLabel(day: Day) {
+  return date.format(new Date(day.date)) + " " + day.date.slice(0, 4);
+}
+export function contributions(count: number) {
+  return (
+    count.toLocaleString("en-GB") +
+    (count === 1 ? " contribution" : " contributions")
+  );
 }
 
-export function timeline(days: Day[]) {
-  const last = days.length - 1;
-  const listeners = new Set<() => void>();
-  let state = { index: last, playing: false, selected: null as number | null };
-  function update(patch: Partial<typeof state>) {
-    state = { ...state, ...patch };
-    for (const listener of listeners) listener();
+// Count back from the most recent date, keeping a selected day in view
+// when the screen switches between a week and a fortnight.
+export function streetView(days: Day[], frame: Frame, selection: Selection) {
+  const { count, street, billboard } = frame;
+  const limit = Math.max(0, days.length - count);
+  let offset = Math.min(limit, Math.max(0, selection.offset));
+  const active = days.findIndex((day) => day.date === selection.day);
+  if (active >= 0) {
+    const age = days.length - 1 - active;
+    offset = Math.max(age - count + 1, Math.min(age, offset));
   }
+  const visible = days.slice(Math.max(0, limit - offset), days.length - offset);
+  const peak = Math.max(1, ...days.map((d) => d.count));
+  const step = street / count;
+  const buildings = visible.map((day, i) => {
+    const strength = Math.sqrt(day.count / peak);
+    const x = step * (i - (visible.length - 1) / 2);
+    const width = step * 0.89;
+    return {
+      day,
+      x,
+      width,
+      height: 1.1 + strength * 4.83,
+      seed: Math.round(Date.parse(day.date) / 86400000),
+      signX:
+        Math.sign(x) *
+        Math.min(Math.abs(x), Math.max(0, (street - billboard) / 2)),
+      label: dateLabel(day) + ", " + contributions(day.count),
+    };
+  });
+  const first = visible[0],
+    last = visible[visible.length - 1];
+  const range =
+    first && last
+      ? date.format(new Date(first.date)) + " – " + dateLabel(last)
+      : "";
   return {
-    days,
-    last,
-    get: () => state,
-    subscribe(listener: () => void) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    pick(i: number | null) {
-      if (i !== state.selected) update({ selected: i });
-    },
-    seek(index: number) {
-      update({ index, selected: null, playing: false });
-    },
-    toggle() {
-      update({
-        index: state.index === last ? 0 : state.index,
-        playing: !state.playing,
-        selected: null,
-      });
-    },
-    advance(index: number) {
-      update({ index: Math.min(last, index), playing: index < last });
-    },
+    frame,
+    offset,
+    limit,
+    buildings,
+    range,
+    total: days.reduce((sum, d) => sum + d.count, 0),
+    selected: buildings.find((b) => b.day.date === selection.day),
   };
 }
-export type Timeline = ReturnType<typeof timeline>;
+
+export type Street = ReturnType<typeof streetView>;
+export type Building = Street["buildings"][number];
+
+export function turnPage(street: Street, direction: 1 | -1): Selection {
+  // The oldest page may overlap its neighbour to keep the street full.
+  const step = street.frame.count;
+  const next =
+    direction === 1
+      ? street.offset + step
+      : (Math.ceil(street.offset / step) - 1) * step;
+  return {
+    offset: Math.max(0, Math.min(street.limit, next)),
+    day: null,
+  };
+}

@@ -31,6 +31,7 @@ import {
   badgeAspect,
   profilePosition,
   profileWidth,
+  skylineFrame,
   studioWindow,
   television,
   tvGlass,
@@ -226,18 +227,21 @@ test("savings marker reaches every balance on the lifted note", () => {
   }
 });
 
-test("the GitHub shot clears the window frame before the room disappears", () => {
-  for (const [w, h] of screens) {
+test("the GitHub shot keeps the sill and frame in view and the street between the mullions", () => {
+  for (const [w, h] of [...screens, [320, 370]]) {
     const layout = arrangement(w, h);
-    const { left, paneWidth } = studioWindow(layout);
-    const {
-      unit,
-      focus: [x, y],
-    } = shot("activity", layout);
-    assert.ok(x - w / (2 * unit) > left + paneWidth + 0.13);
-    assert.ok(x + w / (2 * unit) < left + 2 * paneWidth - 0.13);
-    assert.ok(y + h / (2 * unit) < 10.6 - 0.08);
-    assert.ok(y - h / (2 * unit) > television.at[1] + 3.94);
+    const { left, end, paneWidth } = studioWindow(layout);
+    const pose = shot("activity", layout);
+    const { center, street, panel, panelX, unit } = skylineFrame(layout);
+    const [, top] = project(pose, [center, 13, back]);
+    const [, bottom] = project(pose, [center, 0.6, back]);
+    assert.ok(top + h / 2 > 0 && h / 2 - bottom >= 54);
+    assert.ok(center - street / 2 > left + paneWidth + 0.13);
+    assert.ok(center + street / 2 < end - paneWidth - 0.13);
+    assert.ok(
+      street * unit < w && (Math.abs(panelX) + panel / 2) * unit < w / 2,
+    );
+    if (!layout.compact) assert.ok(center + panelX + panel / 2 <= -8.25 + 1e-6);
   }
 });
 

@@ -75,6 +75,38 @@ export function studioWindow(l: Layout) {
   const end = l.compact ? 1.46 : 2.52;
   return { left, end, paneWidth: (end - left) / 5 };
 }
+// Look over the character’s shoulder. Elevations in the skyline are measured
+// on the glass so the road, roofs and click targets share one coordinate system.
+export function skylineFrame(l: Layout) {
+  const { width, height } = l;
+  const top = height * 0.04;
+  const bottom = height < 540 ? 55 : width <= 850 ? 134 : 95;
+  const pitch = 0.51;
+  const unit = Math.max(22, (height - top - bottom) / (12.4 * Math.cos(pitch)));
+  const span = width / unit;
+  const center = Math.max(-11, -5.45 - span / 2);
+  const street = Math.min(15.1, span * 0.94);
+  const count = width >= 730 && street > 11 ? 14 : 7;
+  // In landscape the plant sits by the sill. Fit the controls between
+  // the left edge of the viewport and the nearest leaf.
+  const margin = span * 0.455;
+  const clearRight = l.compact ? margin : Math.min(margin, -8.25 - center);
+  const panel = Math.min(10.6, margin + clearRight, Math.max(4.7, 300 / unit));
+  const panelX = Math.min(0, clearRight - panel / 2);
+  return {
+    center,
+    street,
+    count,
+    pitch,
+    unit,
+    dy: (top - bottom) / 2,
+    panel,
+    panelX,
+    rise: Math.max(1.28, Math.min(1.75, 68 / unit)),
+    billboard: Math.min(6.7, span * 0.85, Math.max(3.6, 200 / unit)),
+  };
+}
+
 // Position on the left breast pocket of the standing scan.
 export const badgePin: Point = [maxAt[0] + 0.43, 3.98, maxAt[2] + 1.045];
 export const badgeWidth = 0.64;
@@ -221,15 +253,14 @@ export function shot(view: View, l: Layout, pan = 0, angle = 0): Shot {
       };
     }
     case "activity": {
-      const { left, paneWidth } = studioWindow(l);
+      const { center, pitch, unit, dy } = skylineFrame(l);
       return {
-        // Centre the lens in the second pane, above the TV aerial.
-        focus: [left + 1.5 * paneWidth, 7.95, back],
+        focus: [center, 6.8, back],
         azimuth: 0,
-        pitch: 0,
-        unit: Math.max(w, h) / 4.2,
+        pitch,
+        unit,
         dx: 0,
-        dy: 0,
+        dy,
       };
     }
     case "videos":
