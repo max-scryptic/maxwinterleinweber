@@ -111,12 +111,10 @@ export function NameBadge({
   layout,
   open,
   inspecting,
-  visible,
 }: {
   layout: Layout;
   open: boolean;
   inspecting: boolean;
-  visible: boolean;
 }) {
   const face = useLoader(TextureLoader, portrait.src);
   const name = useMemo(() => front(), []);
@@ -183,7 +181,7 @@ export function NameBadge({
     if ((t > 0 && t < 1) || (away > 0 && away < 1)) invalidate();
   });
   return (
-    <group visible={visible}>
+    <>
       <group ref={group} name="badge">
         <Block
           at={[0, 0, 0]}
@@ -193,11 +191,11 @@ export function NameBadge({
         />
         <mesh position={[0, 0, 0.027]}>
           <planeGeometry args={[1, 1 / badgeAspect]} />
-          <meshBasicMaterial map={name} transparent />
+          <meshBasicMaterial map={name} transparent depthWrite={false} />
         </mesh>
         <mesh position={[0, 0, -0.027]} rotation={[0, Math.PI, 0]}>
           <planeGeometry args={[1, 1 / badgeAspect]} />
-          <meshBasicMaterial map={profile} transparent />
+          <meshBasicMaterial map={profile} transparent depthWrite={false} />
         </mesh>
       </group>
       <group
@@ -222,6 +220,6 @@ export function NameBadge({
           color="#ebc58f"
         />
       </group>
-    </group>
+    </>
   );
 }

@@ -13,7 +13,12 @@ import {
   X,
 } from "lucide-react";
 import Scene from "./scene";
-import { modelView, type Selection } from "./model-layout";
+import {
+  calendarRange,
+  visibleOffset,
+  modelView,
+  type Selection,
+} from "./model-layout";
 import { ModelControls } from "./model-controls";
 import { VideoControls } from "./video-controls";
 import { Spinner } from "../ui/spinner";
@@ -39,6 +44,7 @@ import {
 import { roomModel, rememberModel, type VersionId } from "@/lib/figure";
 import {
   backView,
+  calendarFrame,
   isScan,
   roomWidth,
   windowFrame,
@@ -198,7 +204,16 @@ export function Console({
   const machine = useRef<HTMLDivElement>(null);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const [layout, setLayout] = useState(() => arrangement(1, 1));
-  const model = useMemo(() => modelView(days, selection), [days, selection]);
+  // Pinning a day changes the display without rebuilding the board texture or geometry.
+  const range = useMemo(
+    () => calendarRange(days, calendarFrame(layout)),
+    [days, layout],
+  );
+  const offset = visibleOffset(range, selection);
+  const model = useMemo(() => modelView(range, offset), [range, offset]);
+  const selectedDay = model.cells.find(
+    (cell) => cell.day.date === selection.day,
+  );
   const [hover, setHover] = useState<number | null>(null);
   const busy = stage !== "idle";
   const inserted = busy && stage !== "ejecting";
@@ -536,6 +551,7 @@ export function Console({
               <Scene
                 studio={{
                   model,
+                  selectedDay,
                   channel,
                   tvMode: tv.mode,
                   pressed,
@@ -746,6 +762,7 @@ export function Console({
       {atModel && (
         <ModelControls
           model={model}
+          selected={selectedDay}
           layout={layout}
           change={setSelection}
           highlight={setGlow}

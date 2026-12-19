@@ -11,7 +11,6 @@ import {
   roomModel,
   rememberModel,
 } from "../src/lib/figure.ts";
-import { base } from "../src/components/console/model-layout.ts";
 import { arrangement, target } from "../src/components/console/placement.ts";
 import {
   back,
@@ -35,6 +34,7 @@ import {
   modelAt,
   roomWidth,
   floor,
+  calendarFrame,
   windowFrame,
   studioWindow,
   television,
@@ -81,14 +81,16 @@ test("the grand stands on the rug and clears the walls and desk", async () => {
   assert.ok(Math.abs(bounds.min.y - grandAt[1]) < 0.001);
   assert.ok(bounds.min.z > back && bounds.max.x < right);
   assert.equal(modelAt[1], floor);
-  assert.ok(modelAt[0] + base.width / 2 < right);
-  assert.ok(modelAt[2] - base.depth / 2 > bounds.max.z);
-  // Nearest corner projects beyond the 13.9 unit wide piano rug.
-  const x = modelAt[0] - base.width / 2 - grandAt[0],
-    z = modelAt[2] - base.depth / 2 - grandAt[2];
-  assert.ok(x * Math.cos(grandYaw) - z * Math.sin(grandYaw) > 13.9 / 2);
-  for (const [w, h] of screens)
+  for (const [w, h] of screens) {
+    const base = calendarFrame(arrangement(w, h));
+    assert.ok(modelAt[0] + base.width / 2 < right);
+    assert.ok(modelAt[2] - base.depth / 2 > bounds.max.z);
+    // Nearest corner projects beyond the 13.9 unit wide piano rug.
+    const x = modelAt[0] - base.width / 2 - grandAt[0],
+      z = modelAt[2] - base.depth / 2 - grandAt[2];
+    assert.ok(x * Math.cos(grandYaw) - z * Math.sin(grandYaw) > 13.9 / 2);
     assert.ok(bounds.min.x > arrangement(w, h).shelfX + 0.11);
+  }
 });
 
 for (const [w, h] of screens) {
@@ -262,6 +264,7 @@ test("the city camera pans along the window, independently of the floor model", 
 test("panning the room fully right leaves space beside the model", () => {
   for (const [w, h] of screens) {
     const pose = shot("room", arrangement(w, h));
+    const base = calendarFrame(arrangement(w, h));
     const pan = Math.max(0, (pose.unit * roomWidth - w) / 2);
     const [x] = project(pose, [
       modelAt[0] + base.width / 2,
@@ -275,11 +278,12 @@ test("panning the room fully right leaves space beside the model", () => {
 test("the whole model, its tallest roof and the plaque clear the navigation", () => {
   for (const [w, h] of screens) {
     const pose = shot("activity", arrangement(w, h));
+    const base = calendarFrame(arrangement(w, h));
     for (const side of [-1, 1]) {
       for (const [z, y] of [
         [base.depth / 2, 0],
         [-base.depth / 2, base.top],
-        [-2.53, base.top + 1.64],
+        [base.centerZ - 3.5 * base.rowStep, base.top + base.rowStep],
       ]) {
         const [x, v] = project(pose, [
           modelAt[0] + (side * base.width) / 2,
