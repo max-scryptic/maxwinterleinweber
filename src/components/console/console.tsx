@@ -448,7 +448,7 @@ export function Console({
     <div className={styles.room} data-busy={busy}>
       {ready && !busy && <Navigation view={view} go={go} watching={watching} />}
       <div className={styles.header} hidden={busy || !ready} inert={busy}>
-        {ready && track !== null ? (
+        {ready && track !== null && (
           <button
             className={styles.nowPlaying}
             aria-label="Open music controls"
@@ -473,12 +473,6 @@ export function Console({
             <span style={{ fontFamily: pixelFont }}>{tracks[track].title}</span>
             <SlidersHorizontal size={16} />
           </button>
-        ) : (
-          <span style={{ fontFamily: pixelFont }}>
-            {ready &&
-              atDesk &&
-              (tracks.length ? "Pick a cartridge or CD" : "Pick a cartridge")}
-          </span>
         )}
         <button
           aria-label="Sound"
@@ -577,7 +571,6 @@ export function Console({
                 onReady={onReady}
                 index={index}
                 inserted={inserted}
-                starting={stage === "loading"}
                 font={pixelFont}
                 onDock={() => setStage("playing")}
                 onRest={rest}
@@ -617,7 +610,7 @@ export function Console({
                 advance(e.key === "ArrowRight" ? 1 : -1);
               }
             }}
-            aria-label="Choose a cartridge"
+            aria-label="Project cartridges"
           >
             {projects.map((item, i) => {
               return (

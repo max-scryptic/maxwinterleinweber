@@ -8,18 +8,22 @@ import {
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { Suspense, useEffect, useMemo, useRef } from "react";
 import {
+  Color,
   DoubleSide,
   Group,
   Mesh,
   MeshStandardMaterial,
   MathUtils,
   OrthographicCamera,
+  ShaderMaterial,
   SRGBColorSpace,
   TextureLoader,
+  Vector2,
   Vector3,
 } from "three";
 import { isScore, isScan, shot, between, type View } from "./views";
-import { display } from "./display";
+import { display, monitorFragment, screensaver } from "./display";
+import { standbyGlass } from "./tv-art";
 import { sticker, projects } from "./projects";
 import { Block } from "./shapes";
 import { Discs } from "./discs";
@@ -38,7 +42,6 @@ type Props = {
   index: number;
   font: string;
   inserted: boolean;
-  starting: boolean;
   onArrival: (view: View) => void;
   onDock: () => void;
   onReady: (ready: boolean) => void;
@@ -48,18 +51,46 @@ type Props = {
 const trim = "#b8af9d",
   dark = "#302e31",
   red = "#ff5124";
-function Monitor({ font, active }: { font: string; active: number | null }) {
-  const screen = useMemo(
-    () =>
-      display(
-        font,
-        active === null
-          ? "PICK A CARTRIDGE"
-          : projects[active].name.toUpperCase(),
-      ),
-    [font, active],
+function Monitor({
+  font,
+  index,
+  progress,
+  reduced,
+}: Pick<Props, "font" | "index"> & {
+  progress: React.RefObject<number>;
+  reduced: MediaQueryList;
+}) {
+  const glass = useMemo(() => standbyGlass(), []);
+  const title = useMemo(
+    () => display(font, projects[index].name.toUpperCase()),
+    [font, index],
   );
-  useEffect(() => () => screen.dispose(), [screen]);
+  useEffect(() => () => glass.dispose(), [glass]);
+  useEffect(() => () => title.dispose(), [title]);
+  const tube = useRef<ShaderMaterial>(null);
+  const elapsed = useRef(0);
+  const uniforms = useMemo(
+    () => ({
+      glass: { value: glass },
+      title: { value: title },
+      power: { value: 0 },
+      center: { value: new Vector2() },
+      tint: { value: new Color() },
+    }),
+    [glass, title],
+  );
+  useFrame((_, delta) => {
+    if (!tube.current) return;
+    const u = tube.current.uniforms;
+    // Hardware updates the cartridge before this frame. Keep its title
+    // behind the live website until the cartridge starts to lift.
+    u.power.value = MathUtils.clamp((progress.current - 0.49) / 0.22, 0, 1);
+    if (u.power.value === 1) return;
+    if (!reduced.matches) elapsed.current += Math.min(delta, 0.25);
+    const mark = screensaver(reduced.matches ? 0 : elapsed.current);
+    u.center.value.set(mark.x, mark.y);
+    u.tint.value.set(mark.color);
+  });
   return (
     <group scale={[1.22, 1, 1]}>
       <Block
@@ -118,7 +149,19 @@ function Monitor({ font, active }: { font: string; active: number | null }) {
       ))}
       <mesh position={[0, 2.35, 1.117]}>
         <Rounded args={[3.68, 2.6, 0.18, 4, 0.09]} />
-        <meshBasicMaterial map={screen} toneMapped={false} />
+        <shaderMaterial
+          ref={tube}
+          uniforms={uniforms}
+          vertexShader={`
+            varying vec2 screenUV;
+            void main() {
+              screenUV = uv;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+            }
+          `}
+          fragmentShader={monitorFragment}
+          toneMapped={false}
+        />
       </mesh>
       {Array.from({ length: 13 }, (_, i) => (
         <Block
@@ -319,7 +362,6 @@ function Hardware({
   hover,
   font,
   inserted,
-  starting,
   onDock,
   onRest,
   onArrival,
@@ -345,10 +387,29 @@ function Hardware({
   );
   useEffect(() => {
     wake();
-    const resume = () => wake();
+  }, [layout, hover, studio, wake]);
+
+  // The room renders on demand. Only schedule idle frames where the
+  // monitor is visible, at a lower cadence in the wide shot.
+  const interval =
+    studio.view === "desk" ? 66 : studio.view === "room" ? 125 : 0;
+  useEffect(() => {
+    let timer: number | undefined;
+    function resume() {
+      window.clearInterval(timer);
+      if (interval && !inserted && !reduced.matches && !document.hidden)
+        timer = window.setInterval(wake, interval);
+      wake();
+    }
+    resume();
     reduced.addEventListener("change", resume);
-    return () => reduced.removeEventListener("change", resume);
-  }, [inserted, layout, hover, studio, wake, reduced]);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      window.clearInterval(timer);
+      reduced.removeEventListener("change", resume);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, [inserted, interval, wake, reduced]);
 
   // Update the lens before the lifted savings note follows it.
   useFrame(({ camera, size, invalidate }, delta) => {
@@ -526,7 +587,12 @@ function Hardware({
         />
       </group>
       <group name="desk" position={layout.monitor} scale={monitorScale}>
-        <Monitor font={font} active={starting ? index : hover} />
+        <Monitor
+          font={font}
+          index={index}
+          progress={progress}
+          reduced={reduced}
+        />
       </group>
       <Discs
         layout={layout}

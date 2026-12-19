@@ -49,7 +49,6 @@ body:has(.frame) {
   left: var(--edge);
   right: var(--edge);
   pointer-events: none;
-  justify-content: space-between;
   height: 54px;
   text-shadow: 0 2px 6px #000;
   font-size: 13px;
@@ -466,9 +465,8 @@ body:has(.room[data-busy="true"]) {
   font-size: clamp(9px, 0.8vw, 12px);
   line-height: 1.55;
 }
-.header > span:not(:empty) {
-  max-width: 24vw;
-  white-space: normal;
+.header button[aria-label="Sound"] {
+  margin-left: auto;
 }
 .header .nowPlaying {
   max-width: min(24vw, 300px);
@@ -656,8 +654,7 @@ body:has(.room[data-busy="true"]) {
   }
 }
 @media (max-width: 1150px) {
-  .header .nowPlaying,
-  .header > span:not(:empty) {
+  .header .nowPlaying {
     max-width: 18vw;
   }
   .dock button {
@@ -676,8 +673,7 @@ body:has(.room[data-busy="true"]) {
     height: 40px;
     padding: 0;
   }
-  .header .nowPlaying,
-  .header > span:not(:empty) {
+  .header .nowPlaying {
     max-width: 68vw;
   }
   .header button[aria-label="Sound"] {
@@ -747,10 +743,6 @@ body:has(.room[data-busy="true"]) {
   .header {
     bottom: 6px;
     height: 44px;
-  }
-  .header > span:not(:empty) {
-    max-width: 15vw;
-    font-size: 8px;
   }
   .header .nowPlaying {
     max-width: 16vw;
