@@ -110,10 +110,12 @@ function reverse(photo: HTMLImageElement) {
 export function NameBadge({
   layout,
   open,
+  inspecting,
   visible,
 }: {
   layout: Layout;
   open: boolean;
+  inspecting: boolean;
   visible: boolean;
 }) {
   const face = useLoader(TextureLoader, portrait.src);
@@ -131,6 +133,7 @@ export function NameBadge({
   );
   const group = useRef<Group>(null);
   const time = useRef(0);
+  const lowered = useRef(0);
   const reduced = useMemo(
     () => window.matchMedia("(prefers-reduced-motion: reduce)"),
     [],
@@ -146,13 +149,23 @@ export function NameBadge({
           0,
           1,
         ));
+    // Lower the open badge out of the lens while inspecting the scans.
+    const away = (lowered.current = reduced.matches
+      ? Number(inspecting)
+      : MathUtils.clamp(
+          lowered.current +
+            ((inspecting ? 1 : -1) * Math.min(delta, 0.09)) / 0.46,
+          0,
+          1,
+        ));
     // Pull clear of the shirt before turning, then settle beside the portrait.
     const lift = MathUtils.smoothstep(t, 0.08, 1);
     const turn = MathUtils.smoothstep(t, 0.16, 0.96);
     badge.position.set(
       MathUtils.lerp(badgePin[0], target[0], lift),
       MathUtils.lerp(badgePin[1], target[1], lift) +
-        0.35 * Math.sin(Math.PI * t),
+        0.35 * Math.sin(Math.PI * t) -
+        13 * MathUtils.smoothstep(away, 0, 1),
       MathUtils.lerp(badgePin[2], target[2], MathUtils.smoothstep(t, 0, 0.54)),
     );
     badge.scale.setScalar(
@@ -167,7 +180,7 @@ export function NameBadge({
       MathUtils.lerp(-0.03, -Math.PI, turn),
       -0.05 * (1 - turn),
     );
-    if (t > 0 && t < 1) invalidate();
+    if ((t > 0 && t < 1) || (away > 0 && away < 1)) invalidate();
   });
   return (
     <group visible={visible}>
@@ -188,6 +201,7 @@ export function NameBadge({
         </mesh>
       </group>
       <group
+        visible={!inspecting}
         position={badgePin}
         rotation={[0.095, -0.03, -0.05]}
         scale={badgeWidth}

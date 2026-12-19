@@ -1,31 +1,28 @@
 import type { PointerEvent } from "react";
 import { START, CURRENT, BLOCK, TARGET, gbp } from "@/lib/piano-goal";
 import type { Layout } from "./placement";
-import { shot, magnetPoint, project } from "./views";
+import { markerPoint } from "./views";
 import styles from "./console.module.css";
 
 export function SavingsControl({
   layout,
-  angle,
   preview,
   scrub,
   highlight,
 }: {
   layout: Layout;
-  angle: number;
   preview: number | null;
   scrub: (value: number | null) => void;
   highlight: (name: string | null) => void;
 }) {
-  const pose = shot("piano", layout, 0, angle);
-  const [x, y] = project(pose, magnetPoint(layout, 0));
-  const [endX, endY] = project(pose, magnetPoint(layout, 1));
+  const [x, y] = markerPoint(layout, 0);
+  const [endX, endY] = markerPoint(layout, 1);
   const dx = endX - x,
     dy = endY - y,
     length = Math.hypot(dx, dy);
   const current = preview ?? CURRENT;
 
-  // Project the pointer onto the sloping rail, even after the camera rotates.
+  // Project the pointer onto the handwritten scale, even after the camera rotates.
   function point(e: PointerEvent<HTMLDivElement>) {
     if (!e.isPrimary) return;
     const rect = e.currentTarget.getBoundingClientRect();
@@ -50,12 +47,12 @@ export function SavingsControl({
   }
   return (
     <div
-      className={styles.magnet}
+      className={styles.savingsSlider}
       style={{
-        left: layout.width / 2 + x + dx / 2,
-        top: layout.height / 2 + y + dy / 2,
-        width: length + Math.max(32, pose.unit * 1.3),
-        height: Math.max(44, pose.unit * 1.5),
+        left: x + dx / 2,
+        top: y + dy / 2,
+        width: length + 36,
+        height: Math.max(44, length * 0.1),
         rotate: Math.atan2(dy, dx) + "rad",
       }}
       role="slider"
@@ -72,7 +69,7 @@ export function SavingsControl({
       tabIndex={0}
       onPointerEnter={(e) => {
         if (e.pointerType === "mouse" && !e.buttons) {
-          highlight("savings-magnet");
+          highlight("savings-marker");
           point(e);
         }
       }}
@@ -83,7 +80,7 @@ export function SavingsControl({
       onPointerDown={(e) => {
         if (!e.isPrimary) return;
         e.currentTarget.setPointerCapture(e.pointerId);
-        highlight("savings-magnet");
+        highlight("savings-marker");
         point(e);
       }}
       onPointerUp={(e) => {
@@ -93,7 +90,7 @@ export function SavingsControl({
         if (!e.currentTarget.hasPointerCapture(e.pointerId)) reset();
       }}
       onPointerCancel={reset}
-      onFocus={() => highlight("savings-magnet")}
+      onFocus={() => highlight("savings-marker")}
       onBlur={reset}
       onKeyDown={(e) => {
         const values: Record<string, number | null> = {

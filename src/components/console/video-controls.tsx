@@ -51,6 +51,7 @@ function VideoPlayer({ upload, sound }: { upload: Upload; sound: boolean }) {
 
 export function VideoControls({
   index,
+  onShutdown,
   tv,
   setTv,
   tune,
@@ -64,6 +65,7 @@ export function VideoControls({
 }: {
   index: number;
   tv: TvState;
+  onShutdown?: () => void;
   setTv: (state: TvState) => void;
   tune: (index: number) => void;
   layout: Layout;
@@ -120,7 +122,7 @@ export function VideoControls({
   );
 
   useEffect(() => {
-    if (!visible || off) return;
+    if (!visible || off || onShutdown) return;
     function onKey(event: KeyboardEvent) {
       if (
         event.defaultPrevented ||
@@ -136,13 +138,14 @@ export function VideoControls({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [visible, off, skip]);
+  }, [visible, off, skip, onShutdown]);
 
   if (!visible) return null;
   return (
     <section
       aria-label={off ? "TV off" : channel.name + " TV"}
       className={styles.tv}
+      inert={!!onShutdown}
       style={{ top: layout.height / 2 + dy }}
     >
       {!off && (
@@ -155,6 +158,16 @@ export function VideoControls({
               top: -unit * tvGlass.y,
             }}
           >
+            {onShutdown && (
+              <div
+                className={styles.shutdown}
+                onAnimationEnd={(event) => {
+                  if (event.target === event.currentTarget) onShutdown();
+                }}
+              >
+                <span />
+              </div>
+            )}
             {!watching && uploads?.length !== 0 ? (
               <button
                 className={styles.watch}
@@ -162,7 +175,11 @@ export function VideoControls({
                 onClick={() => setTv({ mode: "watching", video: 0 })}
               />
             ) : upload ? (
-              <VideoPlayer key={upload.id} upload={upload} sound={sound} />
+              <VideoPlayer
+                key={upload.id}
+                upload={upload}
+                sound={sound && !onShutdown}
+              />
             ) : uploads === null ? (
               <span className={styles.tuning}>
                 <Spinner aria-label="Tuning in" />

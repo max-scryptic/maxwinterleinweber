@@ -16,7 +16,7 @@ import {
   TextureLoader,
   Vector3,
 } from "three";
-import { shot, between, type View } from "./views";
+import { isScore, isScan, shot, between, type View } from "./views";
 import { display } from "./display";
 import { sticker, projects } from "./projects";
 import { Block } from "./shapes";
@@ -346,6 +346,7 @@ function Hardware({
     return () => reduced.removeEventListener("change", resume);
   }, [inserted, layout, hover, studio, wake, reduced]);
 
+  // Update the lens before the lifted savings note follows it.
   useFrame(({ camera, size, invalidate }, delta) => {
     const cam = camera as OrthographicCamera;
     const prev = progress.current;
@@ -395,7 +396,7 @@ function Hardware({
     }
     const travelling = trip.time < 1;
     const outbound = studio.view === "activity";
-    const duration = studio.city ? 1.58 : 0.85;
+    const duration = studio.city ? 1.58 : isScan(studio.view) ? 0.55 : 0.85;
     trip.time = still ? 1 : Math.min(1, trip.time + dt / duration);
     const flight = lerp(trip.startFlight, Number(outbound), trip.time);
     studio.city?.move(flight);
@@ -432,7 +433,7 @@ function Hardware({
     if (t === 1 && prev < 1) onDock();
     if (t === 0 && prev > 0) onRest();
     if (moving) invalidate();
-  });
+  }, -1);
   return (
     <group>
       <hemisphereLight
@@ -487,7 +488,8 @@ function Hardware({
       />
       <NameBadge
         layout={layout}
-        open={studio.view === "badge"}
+        open={studio.view === "badge" || isScan(studio.view)}
+        inspecting={isScan(studio.view)}
         visible={studio.view !== "desk"}
       />
       <Room layout={layout} studio={studio} />
@@ -545,9 +547,11 @@ export default function Scene(props: Props) {
             props.studio.city.scene,
           )}
         <Pixels
-          reading={["about", "badge", "videos", "piano"].includes(
-            props.studio.view,
-          )}
+          reading={
+            isScan(props.studio.view) ||
+            isScore(props.studio.view) ||
+            ["about", "badge", "videos", "piano"].includes(props.studio.view)
+          }
           city={props.studio.city}
           onReady={props.onReady}
           highlight={

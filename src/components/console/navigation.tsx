@@ -9,22 +9,30 @@ import {
   Monitor,
   Piano,
   UserRound,
-  X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Portrait } from "../portrait";
+import { FIGURES, OPENING_VIEW, VIEWS, type VersionId } from "@/lib/figure";
+import { warm } from "@/lib/warm";
+import { Spinner } from "../ui/spinner";
 import { profiles } from "../social-links";
 import { SavingsControl } from "./savings-control";
 import type { Track } from "@/lib/music";
 import { discPosition, type Layout, type Point } from "./placement";
 import { projects } from "./projects";
 import {
+  backView,
+  isScan,
   badgePin,
   badgeWidth,
   badgeAspect,
   profilePosition,
   profileWidth,
-  pianoBoard,
+  isScore,
+  note,
+  pageHeight,
+  pageWidth,
+  scoreAt,
+  scorePoint,
+  type Shot,
   maxAt,
   television,
   project,
@@ -53,23 +61,28 @@ export function Navigation({
   go: Navigate;
   watching: boolean;
 }) {
+  const back = backView(view, watching);
+  const station =
+    isScan(view) || view === "badge" ? "about" : isScore(view) ? "piano" : view;
   return (
     <>
       <div className={styles.branding}>
         {view === "room" ? (
           <h1>Max Winter-Leinweber</h1>
         ) : (
-          <button
-            onClick={() =>
-              go(watching ? "videos" : view === "badge" ? "about" : "room")
-            }
-          >
+          <button onClick={() => go(back)}>
             <ArrowLeft size={17} />{" "}
             {watching
               ? "Back to channels"
-              : view === "badge"
-                ? "Back to Max"
-                : "Back to room"}
+              : back === "score"
+                ? "Back to music"
+                : back === "piano"
+                  ? "Back to piano"
+                  : isScan(view)
+                    ? "Close scans"
+                    : view === "badge"
+                      ? "Back to Max"
+                      : "Back to room"}
           </button>
         )}
       </div>
@@ -78,11 +91,7 @@ export function Navigation({
           <button
             key={id}
             onClick={() => go(id)}
-            aria-current={
-              (view === "badge" ? "about" : view) === id
-                ? "location"
-                : undefined
-            }
+            aria-current={station === id ? "location" : undefined}
           >
             <Icon size={18} />
             {label}
@@ -201,7 +210,6 @@ export function Hotspots({
       </button>
     );
   }
-  const board = pianoBoard(layout);
   const tv = place(television.at, 6.1, 4.2, -0.09);
   return (
     <div className={styles.hotspots}>
@@ -216,19 +224,7 @@ export function Hotspots({
           <span>{label}</span>
         </button>
       ))}
-      <button
-        style={place(
-          board.center,
-          board.width * Math.cos(pose.azimuth),
-          board.height * Math.cos(pose.pitch),
-          -Math.atan(Math.tan(pose.azimuth) * Math.sin(pose.pitch)),
-        )}
-        {...glow("savings-board")}
-        aria-label="Piano savings plan"
-        onClick={() => go("piano")}
-      >
-        <span>Piano savings</span>
-      </button>
+      <ScoreTarget pose={pose} layout={layout} go={go} highlight={highlight} />
       {tv.left + tv.width / 2 > 12 && (
         <button
           aria-label="YouTube TV"
@@ -273,6 +269,119 @@ export function Hotspots({
   );
 }
 
+// The sheet's apparent width changes as the camera orbits the grand.
+function ScoreTarget({
+  pose,
+  layout,
+  go,
+  highlight,
+}: {
+  pose: Shot;
+  layout: Layout;
+  go: Navigate;
+  highlight: (name: string | null) => void;
+}) {
+  const [x, y] = project(pose, scoreAt);
+  const [ex, ey] = project(pose, scorePoint(pageWidth, 0));
+  const angle = Math.atan2(ey - y, ex - x);
+  return (
+    <button
+      className={styles.paperTarget}
+      style={{
+        left: layout.width / 2 + x,
+        top: layout.height / 2 + y,
+        width: Math.max(44, 2 * Math.hypot(ex - x, ey - y)),
+        height: Math.max(44, pageHeight * pose.unit),
+        rotate: angle + "rad",
+      }}
+      aria-label="Open sheet music"
+      onPointerEnter={(e) => {
+        if (e.pointerType !== "touch") highlight("sheet-music");
+      }}
+      onPointerLeave={() => highlight(null)}
+      onFocus={() => highlight("sheet-music")}
+      onBlur={() => highlight(null)}
+      onClick={() => go("score")}
+    >
+      <span style={{ rotate: -angle + "rad" }}>Sheet music</span>
+    </button>
+  );
+}
+
+function ScorePages({
+  layout,
+  view,
+  go,
+  highlight,
+}: {
+  layout: Layout;
+  view: View;
+  go: Navigate;
+  highlight: (name: string | null) => void;
+}) {
+  const pose = shot(view, layout);
+  function target(x: number, y: number, width: number, height: number) {
+    const [left, top] = project(pose, scorePoint(x, y));
+    return {
+      left: layout.width / 2 + left,
+      top: layout.height / 2 + top,
+      width: width * pose.unit,
+      height: height * pose.unit,
+    };
+  }
+  if (view !== "score")
+    return (
+      <button
+        className={styles.paperTarget}
+        style={target(
+          view === "page-1" ? -pageWidth / 2 : pageWidth / 2,
+          0,
+          pageWidth,
+          pageHeight,
+        )}
+        aria-label="Show both pages"
+        onClick={() => go("score")}
+      />
+    );
+  return (
+    <section aria-label="Merry-Go-Round of Life from Howl’s Moving Castle by Joe Hisaishi">
+      {([-1, 1] as const).map((side) => {
+        const page = side === -1 ? "page-1" : "page-2";
+        return (
+          <button
+            key={page}
+            className={styles.paperTarget}
+            style={target((side * pageWidth) / 2, 0, pageWidth, pageHeight)}
+            aria-label={"Read page " + (side === -1 ? 1 : 2)}
+            onFocus={() => highlight(page)}
+            onBlur={() => highlight(null)}
+            onPointerEnter={(e) => {
+              if (e.pointerType !== "touch") highlight(page);
+            }}
+            onPointerLeave={() => highlight(null)}
+            onClick={() => go(page)}
+          />
+        );
+      })}
+      <button
+        className={styles.paperTarget}
+        style={{
+          ...target(note.x, note.y, note.width, note.width / note.aspect),
+          rotate: -note.rotation + "rad",
+        }}
+        aria-label="Read financial notes"
+        onFocus={() => highlight("financial-note")}
+        onBlur={() => highlight(null)}
+        onPointerEnter={(e) => {
+          if (e.pointerType !== "touch") highlight("financial-note");
+        }}
+        onPointerLeave={() => highlight(null)}
+        onClick={() => go("savings")}
+      />
+    </section>
+  );
+}
+
 function About({
   layout,
   go,
@@ -308,29 +417,8 @@ function About({
 }
 
 function Profile({ layout, go }: { layout: Layout; go: Navigate }) {
-  const [inspect, setInspect] = useState(false);
   const pose = shot("badge", layout);
   const [x, y] = project(pose, profilePosition(layout));
-  useEffect(() => {
-    if (!inspect) return;
-    function close(event: KeyboardEvent) {
-      if (event.key !== "Escape" || document.querySelector("dialog[open]"))
-        return;
-      event.preventDefault();
-      setInspect(false);
-    }
-    window.addEventListener("keydown", close, true);
-    return () => window.removeEventListener("keydown", close, true);
-  }, [inspect]);
-  if (inspect)
-    return (
-      <section className={styles.scans}>
-        <button className={styles.closeScan} onClick={() => setInspect(false)}>
-          <X size={15} /> Close scans
-        </button>
-        <Portrait />
-      </section>
-    );
   return (
     <section
       className={styles.profile}
@@ -353,7 +441,7 @@ function Profile({ layout, go }: { layout: Layout; go: Navigate }) {
       <button
         className={styles.photo}
         aria-label="Explore scans"
-        onClick={() => setInspect(true)}
+        onClick={() => go(OPENING_VIEW)}
       />
       <nav aria-label="Max’s social profiles">
         {profiles.map(({ platform, href }) => (
@@ -372,6 +460,9 @@ function Profile({ layout, go }: { layout: Layout; go: Navigate }) {
 
 export function Details({
   go,
+  scan,
+  selectScan,
+  loading,
   highlight,
   layout,
   view,
@@ -379,6 +470,9 @@ export function Details({
   preview,
   scrub,
 }: {
+  scan: VersionId;
+  selectScan: (id: VersionId) => void;
+  loading: boolean;
   go: Navigate;
   highlight: (name: string | null) => void;
   layout: Layout;
@@ -387,6 +481,43 @@ export function Details({
   preview: number | null;
   scrub: (value: number | null) => void;
 }) {
+  if (isScan(view)) {
+    const index = FIGURES.findIndex((item) => item.versions[0].id === scan);
+    function arrow(step: number) {
+      const next =
+        FIGURES[(index + step + FIGURES.length) % FIGURES.length].versions[0];
+      const Icon = step < 0 ? ChevronLeft : ChevronRight;
+      return (
+        <button
+          aria-label={step < 0 ? "Previous scan" : "Next scan"}
+          onPointerEnter={() => warm(next.url)}
+          onFocus={() => warm(next.url)}
+          onClick={() => selectScan(next.id)}
+        >
+          <Icon size={18} />
+        </button>
+      );
+    }
+    return (
+      <nav aria-label="3D scans" className={styles.scans}>
+        {arrow(-1)}
+        <output aria-live="polite">
+          {loading ? (
+            <Spinner aria-label="Loading scan" />
+          ) : (
+            FIGURES[index].label
+          )}
+        </output>
+        {arrow(1)}
+        <span aria-hidden="true" />
+        {VIEWS.map(({ id, label }) => (
+          <button key={id} aria-pressed={view === id} onClick={() => go(id)}>
+            {label}
+          </button>
+        ))}
+      </nav>
+    );
+  }
   switch (view) {
     case "about":
       return <About layout={layout} go={go} highlight={highlight} />;
@@ -394,9 +525,23 @@ export function Details({
       return <Profile layout={layout} go={go} />;
     case "piano":
       return (
+        <ScoreTarget
+          pose={shot(view, layout, 0, angle)}
+          layout={layout}
+          go={go}
+          highlight={highlight}
+        />
+      );
+    case "score":
+    case "page-1":
+    case "page-2":
+      return (
+        <ScorePages layout={layout} go={go} view={view} highlight={highlight} />
+      );
+    case "savings":
+      return (
         <SavingsControl
           layout={layout}
-          angle={angle}
           preview={preview}
           scrub={scrub}
           highlight={highlight}

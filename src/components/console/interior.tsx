@@ -1,11 +1,11 @@
-import { useMemo, useLayoutEffect } from "react";
+import { useDeferredValue, useEffect, useMemo, useLayoutEffect } from "react";
 import { useGLTF } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import { Box3, Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
 import { HEIGHT, OPENING, versionOf } from "@/lib/figure";
 import { assemblyProgress } from "@/lib/piano-goal";
 import type { Layout } from "./placement";
-import { SavingsBoard } from "./savings-board";
+import { MusicStand } from "./music-stand";
 import { assembly } from "../piano/assembly";
 import { studio as reflections } from "../piano/studio";
 import { Block, Plant } from "./shapes";
@@ -16,19 +16,25 @@ import {
   floor,
   grandAt,
   grandYaw,
+  floorLamp,
+  isScan,
   maxAt,
   metre,
-  pianoBoard,
 } from "./views";
 
 const black = "#191931",
   cherry = "#703845",
   gold = "#dfa35c";
+useGLTF.setDecoderPath("/draco/");
 useGLTF.preload(versionOf(OPENING).url);
 useGLTF.preload("/piano/grand.glb");
 
-function Max() {
-  const scan = versionOf(OPENING);
+function Max({ studio }: { studio: StudioState }) {
+  // Keep the current model on its mark while the next capture loads.
+  const id = useDeferredValue(studio.scan);
+  const scan = versionOf(id);
+  const { onScanReady } = studio;
+  useEffect(() => onScanReady(id), [id, onScanReady]);
   const { scene } = useGLTF(scan.url);
   const model = useMemo(() => {
     const copy = scene.clone();
@@ -44,9 +50,18 @@ function Max() {
     });
     return copy;
   }, [scene]);
+  // Scan 01’s torn mesh puts its bounding box off centre. The orthographic
+  // studio lens needs a smaller correction than the portrait camera.
+  const offset = id === "scan-01" ? 0.45 : 0;
   return (
-    <group name="about" position={maxAt} rotation={[0, scan.yaw - 0.27, 0]}>
-      <primitive object={model} />
+    <group
+      name="about"
+      position={maxAt}
+      rotation={[0, isScan(studio.view) ? studio.angle - 0.18 : -0.27, 0]}
+    >
+      <group position={[offset, 0, 0]} rotation={[0, scan.yaw, 0]}>
+        <primitive object={model} />
+      </group>
     </group>
   );
 }
@@ -152,13 +167,7 @@ function Seat() {
   );
 }
 
-function Decor({
-  hideLamp,
-  portrait,
-}: {
-  hideLamp: boolean;
-  portrait: boolean;
-}) {
+function Decor() {
   return (
     <>
       <group position={[10.4, floor, -0.94]} scale={1.97}>
@@ -169,22 +178,20 @@ function Decor({
         <Contact width={2.6} depth={2.6} />
         <Plant />
       </group>
-      <group position={[27.8, floor, 9.3]}>
-        <group visible={!hideLamp}>
-          <mesh position={[0, 0.13, 0]}>
-            <cylinderGeometry args={[1.5, 1.65, 0.26, 22]} />
-            <meshStandardMaterial color={black} />
-          </mesh>
-          <Block at={[0, 5.3, 0]} size={[0.18, 10.6, 0.18]} color={gold} />
-          <mesh position={[0, 10.43, 0]}>
-            <cylinderGeometry args={[1.68, 2.23, 3.28, 18]} />
-            <meshBasicMaterial color="#ffb765" />
-          </mesh>
-          <mesh position={[0, 12.08, 0]}>
-            <cylinderGeometry args={[1.69, 1.69, 0.05, 18]} />
-            <meshBasicMaterial color="#fff5b0" />
-          </mesh>
-        </group>
+      <group position={floorLamp}>
+        <mesh position={[0, 0.13, 0]}>
+          <cylinderGeometry args={[1.5, 1.65, 0.26, 22]} />
+          <meshStandardMaterial color={black} />
+        </mesh>
+        <Block at={[0, 5.3, 0]} size={[0.18, 10.6, 0.18]} color={gold} />
+        <mesh position={[0, 10.43, 0]}>
+          <cylinderGeometry args={[1.68, 2.23, 3.28, 18]} />
+          <meshBasicMaterial color="#ffb765" />
+        </mesh>
+        <mesh position={[0, 12.08, 0]}>
+          <cylinderGeometry args={[1.69, 1.69, 0.05, 18]} />
+          <meshBasicMaterial color="#fff5b0" />
+        </mesh>
         <pointLight
           position={[0, 9.1, 0]}
           color="#ff983f"
@@ -192,10 +199,7 @@ function Decor({
           distance={18}
         />
       </group>
-      <group
-        position={portrait ? [5.55, 7.35, back] : [27.3, 5.9, back]}
-        scale={portrait ? 0.52 : 0.59}
-      >
+      <group position={[16.45, 5.2, back]} scale={0.91}>
         {[0, 4.1].map((y) => (
           <group key={y} position={[0, y, 0]}>
             <Block at={[0, 0, 1.03]} size={[10.8, 0.34, 2.06]} color={cherry} />
@@ -270,14 +274,11 @@ export function Interior({
   return (
     <>
       <Floor />
-      <Decor
-        hideLamp={studio.view === "piano"}
-        portrait={pianoBoard(layout).portrait}
-      />
-      <SavingsBoard layout={layout} preview={studio.preview} />
+      <Decor />
+      <MusicStand layout={layout} view={studio.view} preview={studio.preview} />
 
       <group visible={studio.view !== "desk"}>
-        <Max />
+        <Max studio={studio} />
         <group position={maxAt}>
           <Contact width={6.4} depth={4.5} />
         </group>

@@ -8,8 +8,15 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { arrangement, target } from "../src/components/console/placement.ts";
 import {
   back,
-  pianoBoard,
-  magnetPoint,
+  backView,
+  floorLamp,
+  maxAt,
+  markerPoint,
+  note,
+  pageHeight,
+  pageWidth,
+  savingsFrame,
+  scorePoint,
   grandAt,
   grandYaw,
   metre,
@@ -84,9 +91,16 @@ for (const [w, h] of screens) {
       "desk",
       "about",
       "badge",
+      "torso",
+      "head",
+      "full",
       "activity",
       "videos",
       "piano",
+      "score",
+      "page-1",
+      "page-2",
+      "savings",
     ]) {
       const pose = shot(view, l, 40);
       const camera = new OrthographicCamera(
@@ -136,37 +150,72 @@ test("only positive savings assemble the piano, leaving the preview restores it"
   assert.equal(assemblyProgress(null), 1);
 });
 
-test("the whiteboard and magnet stay reachable when rotating the piano", () => {
+test("the piano, stand and lamp stay in view as the camera rotates", () => {
   for (const [w, h] of screens) {
     const layout = arrangement(w, h);
-    const {
-      center: [x, y, z],
-      width,
-      height,
-    } = pianoBoard(layout);
-    for (const angle of [-0.12, 0, 0.34, 0.68]) {
-      const pose = shot("piano", layout, 0, angle);
-      for (const side of [-1, 1]) {
-        const [px, py] = project(pose, [
-          x + (side * width) / 2,
-          y + (side * height) / 2,
-          z,
-        ]);
-        assert.ok(Math.abs(px) < w / 2);
-        assert.ok(h / 2 + py > (h < 540 ? 48 : 65));
-        assert.ok(h / 2 + py < h - (h < 540 ? 48 : 84));
+    for (const angle of [-0.25, 0, 0.34, 0.51]) {
+      for (const view of ["piano", "savings"]) {
+        const pose = shot(view, layout, 0, angle);
+        const [lampX, lampY] = project(pose, floorLamp);
+        assert.ok(Math.abs(lampX) + 2.23 * pose.unit < w / 2);
+        assert.ok(lampY < h / 2 && lampY - 12.1 * pose.unit > -h / 2);
+        for (const side of [-1, 1]) {
+          const [x, y] = project(
+            pose,
+            scorePoint(side * pageWidth, (side * pageHeight) / 2),
+          );
+          assert.ok(Math.abs(x) < w / 2 && Math.abs(y) < h / 2);
+        }
       }
-      const start = project(pose, magnetPoint(layout, 0));
-      const end = project(pose, magnetPoint(layout, 1));
-      const zero = project(
-        pose,
-        magnetPoint(layout, -START / (TARGET - START)),
-      );
-      assert.ok(start[0] > 16 - w / 2 && end[0] < w / 2 - 16);
-      for (const i of [0, 1]) {
-        const fraction = (zero[i] - start[i]) / (end[i] - start[i]);
-        assert.ok(Math.abs(START + fraction * (TARGET - START)) < 1e-6);
-      }
+    }
+  }
+});
+
+test("the spread and both individual pages line up with their click targets", () => {
+  for (const [w, h] of screens) {
+    const layout = arrangement(w, h);
+    for (const [view, side] of [
+      ["score", 0],
+      ["page-1", -1],
+      ["page-2", 1],
+    ]) {
+      const pose = shot(view, layout);
+      const width = side ? pageWidth : 2 * pageWidth;
+      for (const dx of [-1, 1])
+        for (const dy of [-1, 1]) {
+          const [x, y] = project(
+            pose,
+            scorePoint(
+              (side * pageWidth + dx * width) / 2,
+              (dy * pageHeight) / 2,
+            ),
+          );
+          assert.ok(Math.abs(x - (dx * width * pose.unit) / 2) < 1e-5);
+          assert.ok(
+            Math.abs(y - pose.dy + (dy * pageHeight * pose.unit) / 2) < 1e-5,
+          );
+          assert.ok(Math.abs(x) < w / 2 && h / 2 + y > 48 && h / 2 - y > 48);
+        }
+    }
+  }
+  assert.ok(note.width ** 2 / note.aspect < 0.2 * 2 * pageWidth * pageHeight);
+  assert.ok(note.x - note.width / 2 > 0);
+});
+
+test("savings marker reaches every balance on the lifted note", () => {
+  for (const [w, h] of screens) {
+    const layout = arrangement(w, h);
+    const frame = savingsFrame(layout);
+    const start = markerPoint(layout, 0),
+      end = markerPoint(layout, 1);
+    const zero = markerPoint(layout, -START / (TARGET - START));
+    assert.ok(start[0] > 16 && end[0] < w - 16);
+    assert.ok(
+      frame.y - frame.height / 2 >= 54 && frame.y + frame.height / 2 < h - 48,
+    );
+    for (const i of [0, 1]) {
+      const fraction = (zero[i] - start[i]) / (end[i] - start[i]);
+      assert.ok(Math.abs(START + fraction * (TARGET - START)) < 1e-6);
     }
   }
 });
@@ -205,6 +254,35 @@ test("the shirt badge, flip cue and profile stay clear of the navigation", () =>
     assert.ok(h / 2 + y - half * 0.92 > 40);
     assert.ok(h / 2 + y + half / badgeAspect < h - (h < 540 ? 48 : 84));
   }
+});
+
+test("the scan framing leaves space for controls above and below Max", () => {
+  for (const [w, h] of screens) {
+    const layout = arrangement(w, h);
+    for (const view of ["full", "torso", "head"]) {
+      const pose = shot(view, layout);
+      const [x, y, z] = maxAt;
+      const head = project(pose, [x, y + 1.8 * metre, z]);
+      assert.ok(h / 2 + head[1] >= (h < 540 ? 40 : 64));
+      if (view === "full") {
+        const feet = project(pose, maxAt);
+        assert.ok(h / 2 - feet[1] > (h < 540 ? 105 : w <= 850 ? 175 : 145));
+      }
+    }
+  }
+});
+
+test("Back retraces the badge and TV interactions one step at a time", () => {
+  for (const view of ["torso", "full", "head"])
+    assert.equal(backView(view, false), "badge");
+  for (const view of ["page-1", "page-2", "savings"])
+    assert.equal(backView(view, false), "score");
+  assert.equal(backView("score", false), "piano");
+  assert.equal(backView("piano", false), "room");
+  assert.equal(backView("badge", false), "about");
+  assert.equal(backView("about", false), "room");
+  assert.equal(backView("videos", true), "videos");
+  assert.equal(backView("videos", false), "room");
 });
 
 test("the single CRT aligns one row of controls and the glass with one camera", () => {
