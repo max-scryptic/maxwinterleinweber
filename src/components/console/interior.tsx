@@ -2,7 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useLayoutEffect } from "react";
 import { useGLTF } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import { Box3, Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
-import { HEIGHT, OPENING, versionOf } from "@/lib/figure";
+import { HEIGHT, roomModel, versionOf } from "@/lib/figure";
 import { assemblyProgress } from "@/lib/piano-goal";
 import type { Layout } from "./placement";
 import { MusicStand } from "./music-stand";
@@ -26,7 +26,7 @@ const black = "#191931",
   cherry = "#703845",
   gold = "#dfa35c";
 useGLTF.setDecoderPath("/draco/");
-useGLTF.preload(versionOf(OPENING).url);
+useGLTF.preload(versionOf(roomModel()).url);
 useGLTF.preload("/piano/grand.glb");
 
 function Max({ studio }: { studio: StudioState }) {
@@ -50,16 +50,13 @@ function Max({ studio }: { studio: StudioState }) {
     });
     return copy;
   }, [scene]);
-  // Scan 01’s torn mesh puts its bounding box off centre. The orthographic
-  // studio lens needs a smaller correction than the portrait camera.
-  const offset = id === "scan-01" ? 0.45 : 0;
   return (
     <group
       name="about"
       position={maxAt}
       rotation={[0, isScan(studio.view) ? studio.angle - 0.18 : -0.27, 0]}
     >
-      <group position={[offset, 0, 0]} rotation={[0, scan.yaw, 0]}>
+      <group rotation={[0, scan.yaw, 0]}>
         <primitive object={model} />
       </group>
     </group>

@@ -234,11 +234,13 @@ export function SavingsNote({
       </mesh>
       <mesh>
         <planeGeometry args={[1, 1 / note.aspect]} />
-        <meshBasicMaterial map={map} transparent />
+        {/* Cut out the folded corner in the opaque pass. Camera motion can
+            otherwise sort the balance ahead of its own sheet. */}
+        <meshBasicMaterial map={map} alphaTest={0.5} />
       </mesh>
       <mesh position={[-0.19, 0.059, 0.002]}>
         <planeGeometry args={[560 / 1200, 174 / 1200]} />
-        <meshBasicMaterial map={value.texture} transparent />
+        <meshBasicMaterial map={value.texture} transparent depthWrite={false} />
       </mesh>
       <group
         name="savings-marker"

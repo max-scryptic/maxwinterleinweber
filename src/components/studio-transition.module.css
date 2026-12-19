@@ -1,0 +1,56 @@
+.wipe {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  z-index: 100;
+}
+.loader {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1.5rem;
+  color: #ffdbac;
+  background: #101426;
+  font-size: clamp(11px, 2.3vw, 14px);
+}
+.blocks {
+  display: flex;
+  gap: 4px;
+}
+.blocks i {
+  width: 10px;
+  height: 10px;
+  background: #493758;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .blocks i {
+    animation: pulse 1.32s steps(1) infinite;
+  }
+  .light {
+    animation: blink 1.32s steps(2) infinite;
+  }
+}
+@keyframes pulse {
+  0% {
+    background: #fff2c3;
+  }
+  12% {
+    background: #ffab78;
+  }
+  26% {
+    background: #b65c68;
+  }
+  45% {
+    background: #493758;
+  }
+}
+@keyframes blink {
+  50% {
+    opacity: 0.42;
+  }
+}

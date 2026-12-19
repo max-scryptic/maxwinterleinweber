@@ -1,9 +1,9 @@
 # Models
 
-The tabs above the figure switch between these. They are listed in `FIGURES` in
-`src/lib/figure.ts`, oldest first. What the model view opens on is named
-separately, by `OPENING` and `OPENING_VIEW` in the same file, and is Scan 02
-framed from the chest up.
+The studio picker labels `scan-02.glb` as Model 1 and `model3.glb` as Model 2.
+The selection also changes the figure in the room. The browser saves the file
+ID for later visits. New visitors start with Model 1. The incomplete first
+capture is kept here for reference and is excluded from the picker.
 
 A tab is a capture, not a file. Where the same capture is on the page more than
 once, the takes on it sit behind one tab as its versions, and a row of buttons
@@ -48,12 +48,10 @@ which brought it to 4.6 MB and 67 MB of VRAM without touching the geometry.
 
 ## scan-02.glb
 
-**Scan 02**, and what the model view opens on. The second scan, and a whole
-figure this time: arms, legs and
-feet all present, so nothing hangs below it and the bounding box holds a person
-rather than a person and a shard. It stands on its own origin at 1.75 m and is
-centred within a couple of centimetres, so it needs no shift or rise; it carries
-a half turn of yaw because it was exported facing away from the camera.
+**Model 1.** The default capture shows the whole figure, including the arms,
+legs and feet. It stands on its own origin at 1.75 m and is centred within a
+couple of centimetres, so it needs no shift or rise. It carries a half turn
+of yaw because it was exported facing away from the camera.
 
 Like scan-01 it has no skeleton and no animation clips, so it stands still,
 with no pose column beside it. This is the capture as it came back, and it stays
@@ -160,14 +158,13 @@ is still the one thing to get right for the next one.
 
 ## model3.glb
 
-**Scan 03.** The third tab's capture. It is a single mesh with no skin and no
+**Model 2.** The third capture. It is a single mesh with no skin and no
 animation clips, so it is listed as one unrigged version in `FIGURES` and does
 not show the pose column.
 
 Like the raw Scan 02 capture, it was exported facing away from the shared
 turntable angle, so its entry carries a half turn of yaw, then an 18 degree
-clockwise nudge. Without that, flipping between the three tabs leaves Scan 03
-out of step while Scan 01 and Scan 02 stay aligned.
+clockwise nudge. This keeps Model 2 facing the same way as Model 1.
 
 ## Making one move
 

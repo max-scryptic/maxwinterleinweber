@@ -76,7 +76,7 @@ export function studioWindow(l: Layout) {
   return { left, end, paneWidth: (end - left) / 5 };
 }
 // Position on the left breast pocket of the standing scan.
-export const badgePin: Point = [maxAt[0] + 0.78, 3.98, maxAt[2] + 1.07];
+export const badgePin: Point = [maxAt[0] + 0.43, 3.98, maxAt[2] + 1.045];
 export const badgeWidth = 0.64;
 export const profileWidth = 6.5;
 export const badgeAspect = 1000 / 640;

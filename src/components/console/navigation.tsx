@@ -1,6 +1,5 @@
 import {
   ArrowLeft,
-  RotateCw,
   ChevronLeft,
   ChevronRight,
   Armchair,
@@ -11,7 +10,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { FIGURES, OPENING_VIEW, VIEWS, type VersionId } from "@/lib/figure";
-import { warm } from "@/lib/warm";
+import { useGLTF } from "@react-three/drei";
 import { Spinner } from "../ui/spinner";
 import { profiles } from "../social-links";
 import { SavingsControl } from "./savings-control";
@@ -163,7 +162,6 @@ export function Hotspots({
       width: width * pose.unit,
       height: height * pose.unit,
       transform: `translate(-50%, -50%) rotate(${angle}rad)`,
-      "--label-angle": `${-angle}rad`,
     };
   }
   const areas = [
@@ -205,9 +203,7 @@ export function Hotspots({
         style={style}
         {...glow(object)}
         onClick={() => insert(selection)}
-      >
-        <span>{label}</span>
-      </button>
+      />
     );
   }
   const tv = place(television.at, 6.1, 4.2, -0.09);
@@ -220,9 +216,7 @@ export function Hotspots({
           aria-label={label}
           {...glow(name)}
           onClick={() => go(id)}
-        >
-          <span>{label}</span>
-        </button>
+        />
       ))}
       <ScoreTarget pose={pose} layout={layout} go={go} highlight={highlight} />
       {tv.left + tv.width / 2 > 12 && (
@@ -231,9 +225,7 @@ export function Hotspots({
           {...glow("tv")}
           style={tv}
           onClick={() => go("videos")}
-        >
-          <span>YouTube TV</span>
-        </button>
+        />
       )}
       {projects.map(({ name }, index) => {
         const { at, scale, shelf, yaw } = layout.places[index];
@@ -262,9 +254,7 @@ export function Hotspots({
         rel="noopener noreferrer"
         aria-label="Visit Scryptic"
         {...glow("poster")}
-      >
-        <span>Visit Scryptic</span>
-      </a>
+      />
     </div>
   );
 }
@@ -302,9 +292,7 @@ function ScoreTarget({
       onFocus={() => highlight("sheet-music")}
       onBlur={() => highlight(null)}
       onClick={() => go("score")}
-    >
-      <span style={{ rotate: -angle + "rad" }}>Sheet music</span>
-    </button>
+    />
   );
 }
 
@@ -408,11 +396,7 @@ function About({
       onPointerLeave={() => highlight(null)}
       onFocus={() => highlight("badge")}
       onBlur={() => highlight(null)}
-    >
-      <span>
-        <RotateCw size={15} /> Flip badge
-      </span>
-    </button>
+    />
   );
 }
 
@@ -482,33 +466,27 @@ export function Details({
   scrub: (value: number | null) => void;
 }) {
   if (isScan(view)) {
-    const index = FIGURES.findIndex((item) => item.versions[0].id === scan);
-    function arrow(step: number) {
-      const next =
-        FIGURES[(index + step + FIGURES.length) % FIGURES.length].versions[0];
-      const Icon = step < 0 ? ChevronLeft : ChevronRight;
-      return (
-        <button
-          aria-label={step < 0 ? "Previous scan" : "Next scan"}
-          onPointerEnter={() => warm(next.url)}
-          onFocus={() => warm(next.url)}
-          onClick={() => selectScan(next.id)}
-        >
-          <Icon size={18} />
-        </button>
-      );
-    }
     return (
       <nav aria-label="3D scans" className={styles.scans}>
-        {arrow(-1)}
-        <output aria-live="polite">
-          {loading ? (
-            <Spinner aria-label="Loading scan" />
-          ) : (
-            FIGURES[index].label
-          )}
-        </output>
-        {arrow(1)}
+        {FIGURES.map(({ label, versions: [model] }) => (
+          <button
+            key={model.id}
+            aria-pressed={model.id === scan}
+            aria-label={label}
+            onPointerEnter={() => useGLTF.preload(model.url)}
+            onFocus={() => useGLTF.preload(model.url)}
+            onClick={() => selectScan(model.id)}
+          >
+            <span
+              className={loading && model.id === scan ? "invisible" : undefined}
+            >
+              {label}
+            </span>
+            {loading && model.id === scan && (
+              <Spinner className="absolute" aria-label="Loading model" />
+            )}
+          </button>
+        ))}
         <span aria-hidden="true" />
         {VIEWS.map(({ id, label }) => (
           <button key={id} aria-pressed={view === id} onClick={() => go(id)}>

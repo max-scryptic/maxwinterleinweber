@@ -527,9 +527,14 @@ function Hardware({
   );
 }
 
+// Studio input uses the DOM controls and stage, never mesh raycasting.
+// Avoid connecting a second set of listeners after the canvas unmounts.
+const studioEvents = () => ({ enabled: false, priority: 0 });
+
 export default function Scene(props: Props) {
   return (
     <Canvas
+      events={studioEvents}
       orthographic
       shadows="basic"
       camera={{ position: [0, 0, 32], near: 0.1, far: 125 }}
