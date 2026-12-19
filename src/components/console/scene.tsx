@@ -1,6 +1,5 @@
 import {
   Canvas,
-  createPortal,
   useFrame,
   useThree,
   extend,
@@ -22,7 +21,6 @@ import { sticker, projects } from "./projects";
 import { Block } from "./shapes";
 import { Discs } from "./discs";
 import { Television } from "./television";
-import { City } from "./city";
 import { Pixels } from "./pixels";
 import type { StudioState } from "./studio";
 import { NameBadge } from "./name-badge";
@@ -327,7 +325,7 @@ function Hardware({
   const journey = useRef({
     view: studio.view,
     start: initial,
-    startFlight: 0,
+    duration: 0.85,
     current: initial,
     time: 1,
   });
@@ -389,21 +387,19 @@ function Hardware({
     const trip = journey.current;
     const goal = shot(studio.view, layout, studio.pan, studio.angle);
     if (trip.view !== studio.view) {
+      trip.duration =
+        studio.view === "activity" || trip.view === "activity"
+          ? 1.18
+          : isScan(studio.view)
+            ? 0.55
+            : 0.85;
       trip.view = studio.view;
       trip.start = trip.current;
-      trip.startFlight = studio.city?.progress ?? 0;
       trip.time = 0;
     }
     const travelling = trip.time < 1;
-    const outbound = studio.view === "activity";
-    const duration = studio.city ? 1.58 : isScan(studio.view) ? 0.55 : 0.85;
-    trip.time = still ? 1 : Math.min(1, trip.time + dt / duration);
-    const flight = lerp(trip.startFlight, Number(outbound), trip.time);
-    studio.city?.move(flight);
-    // The last part of the flight takes place beyond the window frame.
-    const ease = outbound
-      ? smooth(trip.time, 0, 0.75)
-      : smooth(trip.time, 0.25 * trip.startFlight, 1);
+    trip.time = still ? 1 : Math.min(1, trip.time + dt / trip.duration);
+    const ease = smooth(trip.time, 0, 1);
     trip.current = ease === 1 ? goal : between(trip.start, goal, ease);
     if (trip.time < 1) invalidate();
     else if (travelling) onArrival(studio.view);
@@ -546,18 +542,14 @@ export default function Scene(props: Props) {
       <color attach="background" args={["#181426"]} />
       <Suspense fallback={null}>
         <Hardware {...props} />
-        {props.studio.city &&
-          createPortal(
-            <City city={props.studio.city} night={props.studio.night} />,
-            props.studio.city.scene,
-          )}
         <Pixels
           reading={
             isScan(props.studio.view) ||
             isScore(props.studio.view) ||
-            ["about", "badge", "videos", "piano"].includes(props.studio.view)
+            ["about", "badge", "videos", "piano", "activity"].includes(
+              props.studio.view,
+            )
           }
-          city={props.studio.city}
           onReady={props.onReady}
           highlight={
             props.inserted

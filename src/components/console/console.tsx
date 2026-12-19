@@ -13,14 +13,14 @@ import {
   X,
 } from "lucide-react";
 import Scene from "./scene";
-import { outside, type Outside } from "./city";
-import { timeline } from "./city-layout";
+import { streetView, type Selection } from "./city-layout";
 import { CityControls } from "./city-controls";
 import { VideoControls } from "./video-controls";
 import { Spinner } from "../ui/spinner";
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -40,6 +40,7 @@ import {
   backView,
   isScan,
   roomWidth,
+  skylineFrame,
   shot,
   type TvState,
   type View,
@@ -157,7 +158,10 @@ export function Console({
   const pending = useRef<DeskSelection | null>(null);
   const [arrived, setArrived] = useState<View>("room");
   const inCity = view === "activity" && arrived === view;
-  const [city, setCity] = useState<Outside | null>(null);
+  const [selection, setSelection] = useState<Selection>({
+    offset: 0,
+    day: null,
+  });
   const [preview, scrub] = useState<number | null>(null);
   const [pan, setPan] = useState<number | null>(null);
   const [angle, setAngle] = useState(0);
@@ -193,6 +197,10 @@ export function Console({
   const machine = useRef<HTMLDivElement>(null);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const [layout, setLayout] = useState(() => arrangement(1, 1));
+  const street = useMemo(
+    () => streetView(days, skylineFrame(layout), selection),
+    [days, layout, selection],
+  );
   const [hover, setHover] = useState<number | null>(null);
   const busy = stage !== "idle";
   const inserted = busy && stage !== "ejecting";
@@ -336,11 +344,11 @@ export function Console({
       setHover(null);
       scrub(null);
       if (!isScan(next)) setAngle(0);
-      if (next === "activity")
-        setCity((previous) => previous ?? outside(timeline(days)));
+      if (next !== "activity")
+        setSelection((s) => (s.day === null ? s : { ...s, day: null }));
       setView(next);
     },
-    [busy, days],
+    [busy],
   );
   // Keep the camera and the live picture in place until the CRT has cooled.
   const go = useCallback(
@@ -400,7 +408,6 @@ export function Console({
   // elsewhere during the trip cancels the queued selection.
   function arrive(destination: View) {
     setArrived(destination);
-    if (destination !== "activity") setCity(null);
     const selection = pending.current;
     if (!selection) return;
     pending.current = null;
@@ -516,11 +523,10 @@ export function Console({
             {fontReady && (
               <Scene
                 studio={{
-                  city,
+                  street,
                   channel,
                   tvMode: tv.mode,
                   pressed,
-                  days,
                   view,
                   pan: shift,
                   angle,
@@ -717,7 +723,14 @@ export function Console({
           </>
         )}
       </div>
-      {inCity && city && <CityControls clock={city.clock} />}
+      {inCity && (
+        <CityControls
+          street={street}
+          layout={layout}
+          change={setSelection}
+          highlight={setGlow}
+        />
+      )}
       {view === "videos" && (
         <VideoControls
           tv={tv}

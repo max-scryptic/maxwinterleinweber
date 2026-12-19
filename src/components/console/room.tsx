@@ -1,8 +1,6 @@
-import { useFrame } from "@react-three/fiber";
-import { MathUtils, type MeshBasicMaterial } from "three";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo } from "react";
+import { City } from "./city";
 import type { Layout } from "./placement";
-import type { Day } from "@/lib/github";
 import { back, floor, right, studioWindow } from "./views";
 import { Interior } from "./interior";
 import { art, Block, Plant } from "./shapes";
@@ -19,98 +17,6 @@ const books = [
   "#469686",
   "#cf7147",
 ];
-
-// Sunset colours in discrete bands, with two layers of lit office windows.
-function skyline(night: boolean, days: Day[]) {
-  return art(640, 290, (c) => {
-    let seed = 45;
-    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const palette = night
-      ? [
-          "#060a24",
-          "#091330",
-          "#101d41",
-          "#172653",
-          "#293574",
-          "#423f7b",
-          "#624682",
-          "#8e5286",
-          "#b65788",
-          "#d27896",
-          "#d3949d",
-        ]
-      : [
-          "#10253f",
-          "#183850",
-          "#255575",
-          "#396783",
-          "#4d809a",
-          "#6893a2",
-          "#97a3a6",
-          "#ca9991",
-          "#ef946e",
-          "#ffb466",
-          "#ffcf8d",
-        ];
-    palette.forEach((color, i) => {
-      c.fillStyle = color;
-      c.fillRect(0, i * 18, 640, 290);
-    });
-    for (let i = 0; i < 115; i++) {
-      c.fillStyle = i % 3 ? "#e9fffeb0" : "#ffc494";
-      c.fillRect(Math.floor(random() * 640), Math.floor(random() * 124), 1, 1);
-    }
-    c.fillStyle = "#ffedb7";
-    c.beginPath();
-    c.arc(346, night ? 113 : 131, night ? 13 : 22, 0, Math.PI * 2);
-    c.fill();
-    for (let i = 0; i < 23; i++) {
-      const x = Math.floor(random() * 640),
-        y = 90 + Math.floor(random() * 100);
-      c.fillStyle = "#ffd1a152";
-      c.fillRect(x, y, 38, 2);
-      c.fillRect(x + 9, y - 2, 18, 2);
-    }
-    let week = 0;
-    for (let layer = 0; layer < 3; layer++) {
-      for (let x = 0; x < 640;) {
-        const w = 20 + Math.floor(random() * 22),
-          top = 135 + layer * 30 + Math.floor(random() * 45);
-        c.fillStyle = night
-          ? ["#342e60", "#211e46", "#11142f"][layer]
-          : ["#476581", "#294864", "#182c46"][layer];
-        c.fillRect(x, top, w, 290 - top);
-        c.fillRect(x + 3, top - 5, w - 8, 5);
-        if (random() > 0.5) c.fillRect(x + 5, top - 18, 1, 18);
-        c.fillStyle = "#759ab227";
-        c.fillRect(x, top, w * 0.28, 290 - top);
-        for (let y = top + 5; y < 286; y += 6) {
-          for (let col = 3; col < w - 2; col += 5) {
-            const day =
-              days[(week * 7 + Math.floor((y - top) / 6)) % days.length];
-            const n = random();
-            if (day && n < day.level * 0.17) {
-              c.fillStyle = [
-                "#204556",
-                "#368979",
-                "#65c997",
-                "#88e39f",
-                "#d4ffab",
-              ][day.level];
-              c.fillRect(x + col, y, 3, 3);
-              continue;
-            }
-            if (n < 0.56) continue;
-            c.fillStyle = n > 0.85 ? "#ffce8a" : "#a0d1d899";
-            c.fillRect(x + col, y, 2, 3);
-          }
-        }
-        week++;
-        x += w + Math.floor(random() * 4);
-      }
-    }
-  });
-}
 
 function poster() {
   return art(256, 328, (c) => {
@@ -136,26 +42,8 @@ function poster() {
   });
 }
 
-function Window({
-  outside,
-  layout,
-  night,
-  days,
-}: {
-  outside: StudioState["city"];
-  layout: Layout;
-  night: boolean;
-  days: Day[];
-}) {
-  const glass = useRef<MeshBasicMaterial>(null);
-  useFrame(() => {
-    if (glass.current)
-      glass.current.opacity =
-        1 - MathUtils.smoothstep(outside?.progress ?? 0, 0.18, 0.56);
-  }, 0.25);
-  const city = useMemo(() => skyline(night, days), [night, days]);
+function Window({ studio, layout }: { studio: StudioState; layout: Layout }) {
   const brand = useMemo(() => poster(), []);
-  useEffect(() => () => city.dispose(), [city]);
   useEffect(() => () => brand.dispose(), [brand]);
   const { left, end, paneWidth } = studioWindow(layout);
   const sill = 0.6,
@@ -164,14 +52,10 @@ function Window({
   const wall = "#303451";
   return (
     <>
-      <mesh name="window" position={[mid, (sill + top) / 2, back - 0.21]}>
+      <City studio={studio} />
+      <mesh name="window" position={[mid, (sill + top) / 2, back - 0.05]}>
         <planeGeometry args={[end - left, top - sill]} />
-        <meshBasicMaterial
-          ref={glass}
-          map={city}
-          transparent
-          depthWrite={false}
-        />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
       <Block
         at={[-17, (floor + sill) / 2, back - 0.2]}
@@ -216,23 +100,36 @@ function Window({
           color="#27304b"
         />
       ))}
-      {Array.from({ length: 6 }, (_, i) => (
-        <group
-          key={i}
-          position={[left + paneWidth * i, (sill + top) / 2, back]}
-        >
-          <Block at={[0, 0, 0]} size={[0.26, top - sill, 0.42]} color={ink} />
-          <Block
-            at={[0.12, 0, 0.13]}
-            size={[0.04, top - sill, 0.16]}
-            color="#7393a4"
-          />
-        </group>
-      ))}
+      {Array.from({ length: 6 }, (_, i) => {
+        const base = i === 2 || i === 3 ? 11.44 : sill;
+        return (
+          <group
+            key={i}
+            position={[left + paneWidth * i, (base + top) / 2, back]}
+          >
+            <Block at={[0, 0, 0]} size={[0.26, top - base, 0.42]} color={ink} />
+            <Block
+              at={[0.12, 0, 0.13]}
+              size={[0.04, top - base, 0.16]}
+              color="#7393a4"
+            />
+          </group>
+        );
+      })}
       <Block
-        at={[mid, 10.6, back]}
+        at={[mid, 11.44, back]}
         size={[end - left, 0.16, 0.32]}
         color={ink}
+      />
+      <Block
+        at={[mid, 11.36, back + 0.16]}
+        size={[end - left, 0.03, 0.04]}
+        color="#87636e"
+      />
+      <Block
+        at={[mid, sill, back + 0.54]}
+        size={[end - left + 0.62, 0.18, 1.32]}
+        color="#493343"
       />
       <group
         name="poster"
@@ -385,12 +282,7 @@ export function Room({
 }) {
   return (
     <>
-      <Window
-        outside={studio.city}
-        layout={layout}
-        night={studio.night}
-        days={studio.days}
-      />
+      <Window studio={studio} layout={layout} />
       <Interior studio={studio} layout={layout} />
 
       <Desk layout={layout} />
