@@ -11,6 +11,7 @@ import {
   roomModel,
   rememberModel,
 } from "../src/lib/figure.ts";
+import { base } from "../src/components/console/model-layout.ts";
 import { arrangement, target } from "../src/components/console/placement.ts";
 import {
   back,
@@ -31,7 +32,10 @@ import {
   badgeAspect,
   profilePosition,
   profileWidth,
-  skylineFrame,
+  modelAt,
+  roomWidth,
+  floor,
+  windowFrame,
   studioWindow,
   television,
   tvGlass,
@@ -76,6 +80,13 @@ test("the grand stands on the rug and clears the walls and desk", async () => {
   const bounds = new Box3().setFromObject(scene, true);
   assert.ok(Math.abs(bounds.min.y - grandAt[1]) < 0.001);
   assert.ok(bounds.min.z > back && bounds.max.x < right);
+  assert.equal(modelAt[1], floor);
+  assert.ok(modelAt[0] + base.width / 2 < right);
+  assert.ok(modelAt[2] - base.depth / 2 > bounds.max.z);
+  // Nearest corner projects beyond the 13.9 unit wide piano rug.
+  const x = modelAt[0] - base.width / 2 - grandAt[0],
+    z = modelAt[2] - base.depth / 2 - grandAt[2];
+  assert.ok(x * Math.cos(grandYaw) - z * Math.sin(grandYaw) > 13.9 / 2);
   for (const [w, h] of screens)
     assert.ok(bounds.min.x > arrangement(w, h).shelfX + 0.11);
 });
@@ -102,6 +113,7 @@ for (const [w, h] of screens) {
       "head",
       "full",
       "activity",
+      "window",
       "videos",
       "piano",
       "score",
@@ -227,21 +239,59 @@ test("savings marker reaches every balance on the lifted note", () => {
   }
 });
 
-test("the GitHub shot keeps the sill and frame in view and the street between the mullions", () => {
-  for (const [w, h] of [...screens, [320, 370]]) {
-    const layout = arrangement(w, h);
-    const { left, end, paneWidth } = studioWindow(layout);
-    const pose = shot("activity", layout);
-    const { center, street, panel, panelX, unit } = skylineFrame(layout);
-    const [, top] = project(pose, [center, 13, back]);
-    const [, bottom] = project(pose, [center, 0.6, back]);
+test("the city camera pans along the window, independently of the floor model", () => {
+  for (const [w, h] of screens) {
+    const l = arrangement(w, h);
+    const { travel } = windowFrame(l);
+    const { left, end } = studioWindow(l);
+    const pose = shot("window", l);
+    const [, top] = project(pose, [pose.focus[0], 13, back]);
+    const [, bottom] = project(pose, [pose.focus[0], 0.6, back]);
     assert.ok(top + h / 2 > 0 && h / 2 - bottom >= 54);
-    assert.ok(center - street / 2 > left + paneWidth + 0.13);
-    assert.ok(center + street / 2 < end - paneWidth - 0.13);
-    assert.ok(
-      street * unit < w && (Math.abs(panelX) + panel / 2) * unit < w / 2,
-    );
-    if (!layout.compact) assert.ok(center + panelX + panel / 2 <= -8.25 + 1e-6);
+    for (const dir of [-1, 1]) {
+      const edge = shot("window", l, 0, dir * 100);
+      assert.equal(edge.focus[0], pose.focus[0] + dir * travel);
+      if (travel) {
+        assert.ok(edge.focus[0] - w / (2 * edge.unit) > left);
+        assert.ok(edge.focus[0] + w / (2 * edge.unit) < end);
+      }
+    }
+  }
+});
+
+test("panning the room fully right leaves space beside the model", () => {
+  for (const [w, h] of screens) {
+    const pose = shot("room", arrangement(w, h));
+    const pan = Math.max(0, (pose.unit * roomWidth - w) / 2);
+    const [x] = project(pose, [
+      modelAt[0] + base.width / 2,
+      floor,
+      modelAt[2] + base.depth / 2,
+    ]);
+    assert.ok(x - pan < w / 2 - 6);
+  }
+});
+
+test("the whole model, its tallest roof and the plaque clear the navigation", () => {
+  for (const [w, h] of screens) {
+    const pose = shot("activity", arrangement(w, h));
+    for (const side of [-1, 1]) {
+      for (const [z, y] of [
+        [base.depth / 2, 0],
+        [-base.depth / 2, base.top],
+        [-2.53, base.top + 1.64],
+      ]) {
+        const [x, v] = project(pose, [
+          modelAt[0] + (side * base.width) / 2,
+          floor + y,
+          modelAt[2] + z,
+        ]);
+        assert.ok(
+          Math.abs(x) < w / 2 && h / 2 + v > 48 && h / 2 - v > 52,
+          w + " by " + h,
+        );
+      }
+    }
   }
 });
 

@@ -1,4 +1,4 @@
-import type { Street } from "./city-layout";
+import type { ModelView } from "./model-layout";
 import { CatmullRomCurve3, Vector3 } from "three";
 import type { VersionId } from "@/lib/figure";
 import type { TvState, View } from "./views";
@@ -17,7 +17,7 @@ export function Cord({ points }: { points: Point[] }) {
 }
 
 export type StudioState = {
-  street: Street;
+  model: ModelView;
   channel: number;
   tvMode: TvState["mode"];
   pressed: string | null;

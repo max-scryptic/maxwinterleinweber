@@ -13,8 +13,8 @@ import {
   X,
 } from "lucide-react";
 import Scene from "./scene";
-import { streetView, type Selection } from "./city-layout";
-import { CityControls } from "./city-controls";
+import { modelView, type Selection } from "./model-layout";
+import { ModelControls } from "./model-controls";
 import { VideoControls } from "./video-controls";
 import { Spinner } from "../ui/spinner";
 import {
@@ -32,6 +32,7 @@ import {
   PanHint,
   Navigation,
   Hotspots,
+  ModelTarget,
   Details,
   type DeskSelection,
 } from "./navigation";
@@ -40,7 +41,7 @@ import {
   backView,
   isScan,
   roomWidth,
-  skylineFrame,
+  windowFrame,
   shot,
   type TvState,
   type View,
@@ -157,7 +158,7 @@ export function Console({
   const [view, setView] = useState<View>("room");
   const pending = useRef<DeskSelection | null>(null);
   const [arrived, setArrived] = useState<View>("room");
-  const inCity = view === "activity" && arrived === view;
+  const atModel = view === "activity" && arrived === view;
   const [selection, setSelection] = useState<Selection>({
     offset: 0,
     day: null,
@@ -197,10 +198,7 @@ export function Console({
   const machine = useRef<HTMLDivElement>(null);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const [layout, setLayout] = useState(() => arrangement(1, 1));
-  const street = useMemo(
-    () => streetView(days, skylineFrame(layout), selection),
-    [days, layout, selection],
-  );
+  const model = useMemo(() => modelView(days, selection), [days, selection]);
   const [hover, setHover] = useState<number | null>(null);
   const busy = stage !== "idle";
   const inserted = busy && stage !== "ejecting";
@@ -369,18 +367,23 @@ export function Console({
   );
 
   useEffect(() => {
-    function escape(event: KeyboardEvent) {
-      if (
-        event.key === "Escape" &&
-        !event.defaultPrevented &&
-        !document.querySelector("dialog[open]")
-      ) {
+    function navigate(event: KeyboardEvent) {
+      if (event.defaultPrevented || document.querySelector("dialog[open]"))
+        return;
+      if (event.key === "Escape") {
         go(backView(view, watching));
+      } else if (
+        view === "window" &&
+        (event.key === "ArrowLeft" || event.key === "ArrowRight")
+      ) {
+        const { travel } = windowFrame(layout);
+        const step = event.key === "ArrowLeft" ? -2 : 2;
+        setAngle((x) => Math.max(-travel, Math.min(travel, x + step)));
       }
     }
-    window.addEventListener("keydown", escape);
-    return () => window.removeEventListener("keydown", escape);
-  }, [go, watching, view]);
+    window.addEventListener("keydown", navigate);
+    return () => window.removeEventListener("keydown", navigate);
+  }, [go, watching, view, layout]);
 
   function rest() {
     setStage("idle");
@@ -479,10 +482,14 @@ export function Console({
       )}
       <div
         className={styles.stage}
+        data-pannable={
+          (view === "window" && windowFrame(layout).travel > 0) || undefined
+        }
         data-view={isScan(view) ? "scans" : view === "savings" ? "piano" : view}
         onPointerDown={(e) => {
           if (
             (view === "room" && extent > 0) ||
+            view === "window" ||
             view === "piano" ||
             view === "savings" ||
             isScan(view)
@@ -503,7 +510,12 @@ export function Console({
           setGlow(null);
           if (view === "piano" || view === "savings")
             setAngle(Math.max(-0.25, Math.min(0.51, start.from + dx * 0.004)));
-          else if (isScan(view)) setAngle(start.from + dx * 0.012);
+          else if (view === "window") {
+            const { unit, travel } = windowFrame(layout);
+            setAngle(
+              Math.max(-travel, Math.min(travel, start.from - dx / unit)),
+            );
+          } else if (isScan(view)) setAngle(start.from + dx * 0.012);
           else setPan(Math.max(-extent, Math.min(extent, start.from + dx)));
         }}
         onPointerUp={() => {
@@ -523,7 +535,7 @@ export function Console({
             {fontReady && (
               <Scene
                 studio={{
-                  street,
+                  model,
                   channel,
                   tvMode: tv.mode,
                   pressed,
@@ -569,6 +581,14 @@ export function Console({
               go("desk");
               pending.current = selection;
             }}
+          />
+        )}
+        {ready && arrived === view && (view === "room" || view === "piano") && (
+          <ModelTarget
+            pose={shot(view, layout, shift, angle)}
+            layout={layout}
+            go={go}
+            highlight={setGlow}
           />
         )}
         {atDesk && (
@@ -631,7 +651,7 @@ export function Console({
             >
               <button
                 data-object="window"
-                aria-label="GitHub activity"
+                aria-label="Look out over the city"
                 style={target(
                   layout,
                   layout.windowPane,
@@ -639,7 +659,7 @@ export function Console({
                   layout.compact ? 2.3 : 2.7,
                   -0.25,
                 )}
-                onClick={() => go("activity")}
+                onClick={() => go("window")}
               />
               <a
                 href="https://www.scryptic.co.uk"
@@ -723,9 +743,9 @@ export function Console({
           </>
         )}
       </div>
-      {inCity && (
-        <CityControls
-          street={street}
+      {atModel && (
+        <ModelControls
+          model={model}
           layout={layout}
           change={setSelection}
           highlight={setGlow}

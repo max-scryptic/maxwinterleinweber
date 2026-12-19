@@ -616,10 +616,10 @@ body:has(.room[data-busy="true"]) {
   cursor: ew-resize;
   outline: none;
 }
-.stage:is([data-view="piano"], [data-view="scans"]) {
+.stage:is([data-view="piano"], [data-view="scans"], [data-pannable]) {
   cursor: grab;
 }
-.stage:is([data-view="piano"], [data-view="scans"]):active {
+.stage:is([data-view="piano"], [data-view="scans"], [data-pannable]):active {
   cursor: grabbing;
 }
 .pan {
@@ -973,24 +973,33 @@ body:has(.room[data-busy="true"]) {
     filter: none;
   }
 }
-.skyline {
+.maquette {
   position: absolute;
   inset: 0;
   touch-action: none;
   z-index: 3;
 }
-.skyline > :is(button, a) {
+.maquette > :is(button, a) {
   position: absolute;
   translate: -50% -50%;
   cursor: pointer;
-  min-height: 42px;
   -webkit-tap-highlight-color: transparent;
 }
-.skyline > button:disabled {
+.maquette > button:disabled {
   cursor: default;
   pointer-events: none;
 }
-.skyline > :focus-visible {
+.maquette > :focus-visible {
   outline: 2px solid #c8f5ff;
   outline-offset: 1px;
+}
+
+@media (max-height: 540px) and (orientation: landscape) and (max-width: 710px) {
+  .dock button {
+    padding-inline: 7px;
+    gap: 4px;
+  }
+  .dock button svg {
+    display: none;
+  }
 }

@@ -4,7 +4,8 @@ import {
   ChevronRight,
   Armchair,
   Tv,
-  ChartNoAxesColumn,
+  Blocks,
+  Sunset,
   Monitor,
   Piano,
   UserRound,
@@ -17,6 +18,7 @@ import { SavingsControl } from "./savings-control";
 import type { Track } from "@/lib/music";
 import { discPosition, type Layout, type Point } from "./placement";
 import { projects } from "./projects";
+import { base } from "./model-layout";
 import {
   backView,
   isScan,
@@ -33,6 +35,7 @@ import {
   scorePoint,
   type Shot,
   maxAt,
+  modelAt,
   television,
   project,
   shot,
@@ -43,10 +46,11 @@ import styles from "./console.module.css";
 const stations = [
   ["room", "Room", Armchair],
   ["about", "About", UserRound],
-  ["activity", "GitHub", ChartNoAxesColumn],
+  ["window", "City", Sunset],
   ["desk", "Desk", Monitor],
   ["videos", "Videos", Tv],
   ["piano", "Piano", Piano],
+  ["activity", "GitHub", Blocks],
 ] as const;
 
 type Navigate = (view: View) => void;
@@ -166,8 +170,8 @@ export function Hotspots({
   }
   const areas = [
     [
-      "activity",
-      "GitHub activity",
+      "window",
+      "Look out over the city",
       "window",
       place([-10, 7, -3.6], 25, 10, -0.14),
     ],
@@ -256,6 +260,65 @@ export function Hotspots({
         {...glow("poster")}
       />
     </div>
+  );
+}
+
+// The model is reachable from the room and while orbiting the piano.
+// Use the projected box so a click beside a corner stays on the floor.
+export function ModelTarget({
+  pose,
+  layout,
+  go,
+  highlight,
+}: {
+  pose: Shot;
+  layout: Layout;
+  go: Navigate;
+  highlight: (name: string | null) => void;
+}) {
+  const corners = [
+    [-1, -1, 1],
+    [1, -1, 1],
+    [1, 1, 1],
+    [1, 1, 0],
+    [-1, 1, 0],
+    [-1, -1, 0],
+  ].map(([dx, dz, dy]) => {
+    const [x, y] = project(pose, [
+      modelAt[0] + (dx * base.width) / 2,
+      modelAt[1] + dy * 1.57,
+      modelAt[2] + (dz * base.depth) / 2,
+    ]);
+    return [layout.width / 2 + x, layout.height / 2 + y];
+  });
+  const xs = corners.map(([x]) => x),
+    ys = corners.map(([, y]) => y);
+  const left = Math.min(...xs),
+    top = Math.min(...ys);
+  if (left > layout.width || Math.max(...xs) < 0 || top > layout.height)
+    return null;
+  const polygon = corners
+    .map(([x, y]) => x - left + "px " + (y - top) + "px")
+    .join(",");
+  return (
+    <button
+      aria-label="GitHub activity"
+      style={{
+        position: "absolute",
+        left,
+        top,
+        width: Math.max(...xs) - left,
+        height: Math.max(...ys) - top,
+        clipPath: "polygon(" + polygon + ")",
+      }}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== "touch") highlight("maquette");
+      }}
+      onPointerLeave={() => highlight(null)}
+      onFocus={() => highlight("maquette")}
+      onBlur={() => highlight(null)}
+      onClick={() => go("activity")}
+    />
   );
 }
 

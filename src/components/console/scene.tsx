@@ -388,7 +388,8 @@ function Hardware({
     const goal = shot(studio.view, layout, studio.pan, studio.angle);
     if (trip.view !== studio.view) {
       trip.duration =
-        studio.view === "activity" || trip.view === "activity"
+        ["window", "activity"].includes(studio.view) ||
+        ["window", "activity"].includes(trip.view)
           ? 1.18
           : isScan(studio.view)
             ? 0.55
@@ -546,9 +547,14 @@ export default function Scene(props: Props) {
           reading={
             isScan(props.studio.view) ||
             isScore(props.studio.view) ||
-            ["about", "badge", "videos", "piano", "activity"].includes(
-              props.studio.view,
-            )
+            [
+              "about",
+              "badge",
+              "videos",
+              "piano",
+              "activity",
+              "window",
+            ].includes(props.studio.view)
           }
           onReady={props.onReady}
           highlight={

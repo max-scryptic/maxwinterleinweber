@@ -30,6 +30,7 @@ export type View =
   | "room"
   | "about"
   | "badge"
+  | "window"
   | "activity"
   | "desk"
   | "videos"
@@ -69,41 +70,26 @@ export type Shot = {
   dy: number;
 };
 
-export const roomWidth = 50;
+export const roomWidth = 54;
+export const modelAt: Point = [22.3, floor, 20.4];
 export function studioWindow(l: Layout) {
   const left = -25;
   const end = l.compact ? 1.46 : 2.52;
   return { left, end, paneWidth: (end - left) / 5 };
 }
-// Look over the character’s shoulder. Elevations in the skyline are measured
-// on the glass so the road, roofs and click targets share one coordinate system.
-export function skylineFrame(l: Layout) {
-  const { width, height } = l;
-  const top = height * 0.04;
-  const bottom = height < 540 ? 55 : width <= 850 ? 134 : 95;
-  const pitch = 0.51;
-  const unit = Math.max(22, (height - top - bottom) / (12.4 * Math.cos(pitch)));
+// The window stays in the room. Pan along the glass on narrow screens.
+export const windowFramePitch = 0.51;
+export function windowFrame({ width, height }: Layout) {
+  const pitch = windowFramePitch;
+  const top = height * 0.035;
+  const bottom = height < 540 ? 55 : width <= 850 ? 116 : 83;
+  const unit = Math.max(18, (height - top - bottom) / (12.4 * Math.cos(pitch)));
   const span = width / unit;
-  const center = Math.max(-11, -5.45 - span / 2);
-  const street = Math.min(15.1, span * 0.94);
-  const count = width >= 730 && street > 11 ? 14 : 7;
-  // In landscape the plant sits by the sill. Fit the controls between
-  // the left edge of the viewport and the nearest leaf.
-  const margin = span * 0.455;
-  const clearRight = l.compact ? margin : Math.min(margin, -8.25 - center);
-  const panel = Math.min(10.6, margin + clearRight, Math.max(4.7, 300 / unit));
-  const panelX = Math.min(0, clearRight - panel / 2);
   return {
-    center,
-    street,
-    count,
     pitch,
     unit,
     dy: (top - bottom) / 2,
-    panel,
-    panelX,
-    rise: Math.max(1.28, Math.min(1.75, 68 / unit)),
-    billboard: Math.min(6.7, span * 0.85, Math.max(3.6, 200 / unit)),
+    travel: Math.max(0, (25 - span) / 2),
   };
 }
 
@@ -181,10 +167,10 @@ export function shot(view: View, l: Layout, pan = 0, angle = 0): Shot {
   switch (view) {
     case "room":
       return {
-        focus: [3.1, 1.85, 6],
+        focus: [4.35, 1.45, 6.5],
         azimuth: 0.36,
         pitch: 0.39,
-        unit: wide * 0.92,
+        unit: wide * 0.915,
         dx: pan,
         dy: 0,
       };
@@ -252,15 +238,27 @@ export function shot(view: View, l: Layout, pan = 0, angle = 0): Shot {
         dy,
       };
     }
-    case "activity": {
-      const { center, pitch, unit, dy } = skylineFrame(l);
+    case "window": {
+      const { pitch, unit, dy, travel } = windowFrame(l);
       return {
-        focus: [center, 6.8, back],
+        focus: [-11.6 + Math.max(-travel, Math.min(travel, angle)), 6.8, back],
         azimuth: 0,
         pitch,
         unit,
         dx: 0,
         dy,
+      };
+    }
+    case "activity": {
+      const top = h < 540 ? 51 : 78;
+      const bottom = h < 540 ? 60 : w <= 850 ? 126 : 92;
+      return {
+        focus: [modelAt[0], floor + 0.69, modelAt[2]],
+        azimuth: 0.115,
+        pitch: 0.98,
+        unit: Math.min(w / 8.34, Math.max(140, h - top - bottom) / 7.36),
+        dx: 0,
+        dy: (top - bottom) / 2,
       };
     }
     case "videos":
