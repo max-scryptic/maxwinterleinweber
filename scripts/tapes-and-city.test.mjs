@@ -134,3 +134,29 @@ test("missing dates stay blank and zero contributions remain selectable", () => 
     "2 Jan 2024, 1 contribution",
   );
 });
+
+test("the skyline pages over the year and pins the same day in the grid", () => {
+  for (const [w, h, columns] of [
+    [1280, 820, 26],
+    [390, 844, 13],
+  ]) {
+    const layout = arrangement(w, h);
+    const city = calendarFrame(layout, true);
+    const grid = calendarFrame(layout, false);
+    const seen = new Set();
+    let view = board(days, city, latest);
+    assert.equal(view.columns, columns);
+    for (;;) {
+      for (const { day, height } of view.cells) {
+        seen.add(day);
+        assert.ok(height > 0 && height <= city.tallest);
+      }
+      const date = view.cells[0].day.date;
+      const pin = { day: date, offset: view.offset };
+      assert.ok(board(days, grid, pin).cells.some((c) => c.day.date === date));
+      if (view.offset === view.limit) break;
+      view = board(days, city, turnPage(view, 1));
+    }
+    assert.equal(seen.size, days.length);
+  }
+});

@@ -165,6 +165,7 @@ export function Console({
   const pending = useRef<DeskSelection | null>(null);
   const [arrived, setArrived] = useState<View>("room");
   const atModel = view === "activity" && arrived === view;
+  const [city, setCity] = useState(true);
   const [selection, setSelection] = useState<Selection>({
     offset: 0,
     day: null,
@@ -206,8 +207,8 @@ export function Console({
   const [layout, setLayout] = useState(() => arrangement(1, 1));
   // Pinning a day changes the display without rebuilding the board texture or geometry.
   const range = useMemo(
-    () => calendarRange(days, calendarFrame(layout)),
-    [days, layout],
+    () => calendarRange(days, calendarFrame(layout, city)),
+    [days, layout, city],
   );
   const offset = visibleOffset(range, selection);
   const model = useMemo(() => modelView(range, offset), [range, offset]);
@@ -357,8 +358,10 @@ export function Console({
       setHover(null);
       scrub(null);
       if (!isScan(next)) setAngle(0);
-      if (next !== "activity")
+      if (next !== "activity") {
+        setCity(true);
         setSelection((s) => (s.day === null ? s : { ...s, day: null }));
+      }
       setView(next);
     },
     [busy],
@@ -756,6 +759,10 @@ export function Console({
         <ModelControls
           model={model}
           selected={selectedDay}
+          switchView={() => {
+            setGlow(null);
+            setCity(!city);
+          }}
           layout={layout}
           change={setSelection}
           highlight={setGlow}

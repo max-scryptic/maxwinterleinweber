@@ -1,55 +1,76 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, Color } from "three";
 import { palette, type ModelView } from "./model-layout";
 
-// A single draw for the full contribution graph. The roof always matches
-// the legend, while the shaded walls and windows are visible from the room.
+// Batch the entire projected city into one draw, including windows, setbacks
+// and antennae. A building's highest point always encodes the daily count.
 const cube = new BoxGeometry().toNonIndexed();
+const pos = cube.getAttribute("position");
+const normal = cube.getAttribute("normal");
 export function towers({ cells, step, frame }: ModelView) {
-  const position = cube.getAttribute("position");
-  const normal = cube.getAttribute("normal");
   const vertices: number[] = [];
   const colors: number[] = [];
-  const light = new Color("#ffdd91");
-  const size = Math.min(step, frame.rowStep) * 0.84;
-  for (const { x, z, day, height } of cells) {
+  const size = Math.min(step, frame.rowStep) * (frame.city ? 0.79 : 0.84);
+  for (const { x, z, day, height, row, column } of cells) {
     const roof = new Color(palette[day.level]);
-    for (let i = 0; i < position.count; i++) {
-      vertices.push(
-        x + position.getX(i) * size,
-        (position.getY(i) + 0.5) * height,
-        z + position.getZ(i) * size,
-      );
-      const shade = normal.getY(i) > 0 ? 1 : normal.getX(i) ? 0.48 : 0.63;
-      colors.push(roof.r * shade, roof.g * shade, roof.b * shade);
-    }
-    if (day.count && height > frame.rowStep * 0.45) {
-      const front = z + size / 2 + 0.001;
-      for (let col = 0; col < 3; col++) {
-        const left = x + (col - 1.24) * size * 0.26;
-        const right = left + size * 0.12,
-          y = height * 0.68,
-          top = y + size * 0.096;
+    const seed = row * 31 + column * 17;
+    function block(
+      bottom: number,
+      top: number,
+      width: number,
+      pigment: Color,
+      lit = false,
+    ) {
+      for (let i = 0; i < pos.count; i++) {
         vertices.push(
-          left,
-          y,
-          front,
-          right,
-          y,
-          front,
-          right,
-          top,
-          front,
-          left,
-          y,
-          front,
-          right,
-          top,
-          front,
-          left,
-          top,
-          front,
+          x + pos.getX(i) * width,
+          bottom + (pos.getY(i) + 0.5) * (top - bottom),
+          z + pos.getZ(i) * width,
         );
-        for (let i = 0; i < 6; i++) colors.push(light.r, light.g, light.b);
+        const wall = normal.getX(i) ? 0.12 : 0.28;
+        const shade =
+          normal.getY(i) > 0 || lit ? 1 : wall * (pos.getY(i) > 0 ? 1 : 0.45);
+        colors.push(pigment.r * shade, pigment.g * shade, pigment.b * shade);
+      }
+    }
+    if (!frame.city || !day.count) {
+      block(0, height, size, roof);
+      continue;
+    }
+    const beacon = roof.clone().lerp(new Color("#dcffff"), 0.5);
+    const stepped = height > size * 1.8 && seed % 3 !== 1;
+    const mast = stepped && seed % 2 === 0;
+    const cap = stepped ? height * 0.81 : height;
+    block(0, cap, size, roof);
+    block(cap - 0.02, cap, size * 1.015, roof, true);
+    if (stepped) {
+      const peak = mast ? height * 0.91 : height;
+      block(cap, peak, size * 0.62, roof);
+      block(peak - 0.021, peak, size * 0.64, beacon, true);
+      if (mast) block(peak, height, 0.017, beacon, true);
+    }
+    // Two lit facades. Occasional dark windows break up the bands.
+    for (let level = 1; level * 0.084 < cap - 0.055; level++) {
+      for (let lane = 0; lane < 3; lane++) {
+        if ((seed + level * 13 + lane * 7) % 11 < 3) continue;
+        const a = (lane - 1.32) * size * 0.269;
+        const b = a + size * (seed % 4 === 0 ? 0.26 : 0.16);
+        const y = level * 0.084;
+        const edge = size / 2 + 0.002;
+        for (const face of [0, 1]) {
+          const shade = (seed + level * 7 + lane + face) % 4 ? 0.52 : 1;
+          for (const [u, v] of [
+            [a, y],
+            [b, y],
+            [b, y + 0.031],
+            [a, y],
+            [b, y + 0.031],
+            [a, y + 0.031],
+          ]) {
+            if (face) vertices.push(x - edge, v, z + u);
+            else vertices.push(x + u, v, z + edge);
+            colors.push(roof.r * shade, roof.g * shade, roof.b * shade);
+          }
+        }
       }
     }
   }
