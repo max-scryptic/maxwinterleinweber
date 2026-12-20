@@ -42,6 +42,8 @@ import {
   tvGlass,
   tvKeys,
   tvKeyY,
+  tvKeyHeight,
+  tvTouchTarget,
   project,
   right,
   shot,
@@ -415,14 +417,26 @@ test("the single CRT aligns one row of controls and the glass with one camera", 
       );
       assert.ok(Math.abs(px) < w / 2 && Math.abs(py) < h / 2 - 44);
     }
+    const glassBottom = view.dy + (tvGlass.height / 2 - tvGlass.y) * view.unit;
+    let previousEdge = -w / 2;
     for (const key of tvKeys) {
       const [px, py] = project(view, front(key.x, tvKeyY, 0.182));
       assert.ok(
         Math.abs(px - key.x * view.unit) < 1e-6 &&
           Math.abs(py - view.dy + tvKeyY * view.unit) < 1e-6,
       );
-      assert.ok(Math.abs(px) + (key.width * view.unit) / 2 < w / 2);
-      assert.ok(py + 0.42 * view.unit < h / 2 - 44);
+      // Leave a strip of casing below the screen, with larger touch targets
+      // that still clear both the player and the neighbouring buttons.
+      assert.ok(
+        py - (tvKeyHeight * view.unit) / 2 > glassBottom + 0.3 * view.unit,
+      );
+      const target = tvTouchTarget(key.width, view.unit);
+      assert.ok(target.width >= 40 && target.height >= 40);
+      assert.ok(px - target.width / 2 > previousEdge);
+      previousEdge = px + target.width / 2;
+      assert.ok(previousEdge < w / 2);
+      assert.ok(py - target.height / 2 > glassBottom);
+      assert.ok(py + target.height / 2 < h / 2 - 44);
     }
   }
 });

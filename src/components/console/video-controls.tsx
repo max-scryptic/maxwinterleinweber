@@ -10,7 +10,14 @@ import type { Upload } from "@/lib/uploads";
 import { channels } from "@/lib/channels";
 import { Spinner } from "../ui/spinner";
 import type { Layout } from "./placement";
-import { shot, tvGlass, tvKeys, tvKeyY, type TvState } from "./views";
+import {
+  shot,
+  tvGlass,
+  tvKeys,
+  tvKeyY,
+  tvTouchTarget,
+  type TvState,
+} from "./views";
 import styles from "./console.module.css";
 
 const playerOrigin = "https://www.youtube-nocookie.com";
@@ -218,8 +225,7 @@ export function VideoControls({
             style: {
               left: x * unit,
               top: -tvKeyY * unit,
-              width: Math.max(40, (width + 0.09) * unit),
-              height: 0.84 * unit,
+              ...tvTouchTarget(width, unit),
             },
             onPointerEnter: (e: React.PointerEvent) => {
               if (e.pointerType === "mouse") highlight(name);

@@ -15,12 +15,19 @@ export type TvState =
 // Use one front-panel coordinate system for the casing, screen and controls.
 export const television = { at: [-18.4, 0.7, 10.55] as Point, yaw: -0.13 };
 export const tvGlass = { width: 5.6, height: 3.15, y: 0.34 };
-export const tvKeyY = -1.71;
+export const tvKeyY = -1.8;
+export const tvKeyHeight = 0.44;
+export function tvTouchTarget(width: number, unit: number) {
+  return {
+    width: Math.max(40, (width + 0.09) * unit),
+    height: Math.max(40, (tvKeyHeight + 0.14) * unit),
+  };
+}
 export const tvKeys = [
-  { id: "previous", x: -1.23, width: 0.96, label: "Previous" },
-  { id: "next", x: -0.11, width: 0.96, label: "Next" },
-  { id: "channel", x: 1.14, width: 1.28, label: "Open YouTube channel" },
-  { id: "power", x: 2.46, width: 0.68, label: "Turn off TV" },
+  { id: "previous", x: -1.23, width: 0.78, label: "Previous" },
+  { id: "next", x: -0.11, width: 0.78, label: "Next" },
+  { id: "channel", x: 1.14, width: 1.14, label: "Open YouTube channel" },
+  { id: "power", x: 2.46, width: 0.54, label: "Turn off TV" },
 ] as const;
 export const grandAt: Point = [12, floor + 0.025, 12.2];
 export const grandYaw = -1.02;
