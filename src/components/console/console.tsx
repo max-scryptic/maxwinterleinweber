@@ -65,58 +65,38 @@ import styles from "./console.module.css";
 
 type Stage = "idle" | "loading" | "playing" | "dissolving" | "ejecting";
 
-// A repeating Bayer pattern reveals the live CRT underneath the website.
-// Masking the dialog also works for cross-origin frames without reading them.
-function dissolveFrames() {
-  const order = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-  const tile = document.createElement("canvas");
-  const pixel = 6;
-  tile.width = tile.height = 4 * pixel;
-  const c = tile.getContext("2d")!;
-  return Array.from({ length: 25 }, (_, i) => {
-    c.clearRect(0, 0, tile.width, tile.height);
-    // Stagger the fades so adjacent blocks overlap instead of blinking off.
-    order.forEach((rank, cell) => {
-      c.globalAlpha = Math.min(1, Math.max(0, (rank + 9 - i) / 9));
-      c.fillRect(
-        (cell % 4) * pixel,
-        Math.floor(cell / 4) * pixel,
-        pixel,
-        pixel,
-      );
-    });
-    return {
-      maskImage: "url(" + tile.toDataURL() + ")",
-      opacity: 1 - (i / 24) ** 3,
-    };
-  });
-}
-
+// Start fetching the project while the cartridge travels. Keep the same
+// iframe when opening the dialog so navigation never restarts on arrival.
 function Screen({
   index,
+  docked,
   eject,
   dissolving,
   onDissolved,
 }: {
   index: number;
+  docked: boolean;
   eject: () => void;
   dissolving: boolean;
   onDissolved: () => void;
 }) {
   const project = projects[index];
   const dialog = useRef<HTMLDialogElement>(null);
+  const [loaded, setLoaded] = useState(false);
   useLayoutEffect(() => {
+    if (!docked) return;
     const element = dialog.current!;
     element.showModal();
     return () => element.close();
-  }, []);
+  }, [docked]);
   useLayoutEffect(() => {
     if (!dissolving) return;
-    const animation = dialog.current!.animate(dissolveFrames(), {
-      duration: 520,
-      fill: "forwards",
-      easing: "ease-in-out",
-    });
+    // Fade the entire live surface in one pass. Keep the final frame
+    // transparent until unmount so the iframe cannot flash back on exit.
+    const animation = dialog.current!.animate(
+      [{ opacity: 1 }, { opacity: 0, transform: "scaleY(0.94)" }],
+      { duration: 260, fill: "forwards", easing: "ease-in-out" },
+    );
     animation.onfinish = onDissolved;
     return () => animation.cancel();
   }, [dissolving, onDissolved]);
@@ -124,6 +104,7 @@ function Screen({
     <dialog
       ref={dialog}
       inert={dissolving}
+      data-loading={!loaded || undefined}
       onCancel={(e) => {
         e.preventDefault();
         eject();
@@ -133,6 +114,12 @@ function Screen({
     >
       <nav>
         <strong>{project.name}</strong>
+        {!loaded && (
+          <Spinner
+            aria-label="Loading website"
+            className="size-4 shrink-0 motion-reduce:animate-none"
+          />
+        )}
         <a href={project.url} target="_blank" rel="noopener noreferrer">
           Open site <ArrowUpRight size={16} />
         </a>
@@ -141,7 +128,14 @@ function Screen({
         </button>
       </nav>
       <div className={styles.glass}>
-        <iframe title={project.name} src={project.url} allowFullScreen />
+        <iframe
+          title={project.name}
+          src={project.url}
+          allowFullScreen
+          onLoad={() => {
+            if (!dissolving) setLoaded(true);
+          }}
+        />
       </div>
     </dialog>
   );
@@ -571,7 +565,6 @@ export function Console({
                 onReady={onReady}
                 index={index}
                 inserted={inserted}
-                font={pixelFont}
                 onDock={() => setStage("playing")}
                 onRest={rest}
               />
@@ -862,9 +855,10 @@ export function Console({
           </div>
         </div>
       </dialog>
-      {(stage === "playing" || stage === "dissolving") && (
+      {inserted && (
         <Screen
           index={index}
+          docked={stage !== "loading"}
           eject={() => toggle()}
           dissolving={stage === "dissolving"}
           onDissolved={beginPullback}

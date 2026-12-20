@@ -122,11 +122,41 @@ body:has(.frame) {
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: linear-gradient(177deg, #f1ebdd, #beb6a6);
-  display: flex;
+  background: transparent;
   flex-direction: column;
   padding: 0 1.5vw 1.5vw;
-  animation: power 0.25s ease-out;
+}
+.monitor[open] {
+  display: flex;
+}
+/* Leave the 3D loader visible behind slow sites. Eject and Open site
+   remain available even if the embedded page never finishes loading. */
+.monitor:not([data-loading])::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(177deg, #f1ebdd, #beb6a6);
+}
+.monitor[data-loading] .glass {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .monitor[open] nav,
+  .monitor[open]::before,
+  .monitor[open]:not([data-loading]) .glass {
+    animation: revealWebsite 240ms ease-out;
+    animation-play-state: var(--reveal, running);
+  }
+  /* An immediate eject must not keep brightening the website as it fades. */
+  .monitor[inert] {
+    --reveal: paused;
+  }
+}
+@keyframes revealWebsite {
+  from {
+    opacity: 0;
+  }
 }
 @keyframes power {
   from {
@@ -138,6 +168,8 @@ body:has(.frame) {
   background: transparent;
 }
 .monitor nav {
+  background: #f1ebdd;
+  border-radius: 0 0 12px 12px;
   gap: 24px;
   min-height: 68px;
   padding: 0 12px;

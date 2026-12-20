@@ -6,7 +6,14 @@ import { art, Block } from "./shapes";
 import { Contact } from "./surfaces";
 import { Cord } from "./studio";
 import { standbyGlass, stationArt } from "./tv-art";
-import { television, tvGlass, tvKeys, tvKeyY, type TvState } from "./views";
+import {
+  television,
+  tvGlass,
+  tvKeys,
+  tvKeyY,
+  tvKeyHeight,
+  type TvState,
+} from "./views";
 
 const trim = "#151425";
 const avatars = channels.map((channel) => channel.avatar.src);
@@ -62,7 +69,7 @@ function Key({
     <group position={[x, tvKeyY, 0]}>
       <Block
         at={[0, 0, 0.027]}
-        size={[width + 0.077, 0.66, 0.088]}
+        size={[width + 0.07, tvKeyHeight + 0.07, 0.088]}
         color={trim}
         radius={0.04}
       />
@@ -76,7 +83,7 @@ function Key({
       >
         <Block
           at={[0, 0, 0.108]}
-          size={[width, 0.58, 0.144]}
+          size={[width, tvKeyHeight, 0.144]}
           radius={0.05}
           color={
             id === "power"
@@ -89,7 +96,7 @@ function Key({
           }
         />
         <mesh position={[0, 0, 0.182]}>
-          <planeGeometry args={[width * 0.91, 0.49]} />
+          <planeGeometry args={[width * 0.94, tvKeyHeight * 0.9]} />
           <meshBasicMaterial map={map} transparent />
         </mesh>
       </group>
@@ -278,7 +285,7 @@ export function Television({
           <Block
             key={i}
             at={[-2.81 + i * 0.096, tvKeyY, 0.01]}
-            size={[0.048, 0.5, 0.02]}
+            size={[0.048, tvKeyHeight, 0.02]}
             color={trim}
           />
         ))}

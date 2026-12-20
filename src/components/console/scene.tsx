@@ -22,7 +22,7 @@ import {
   Vector3,
 } from "three";
 import { isScore, isScan, shot, between, type View } from "./views";
-import { display, monitorFragment, screensaver } from "./display";
+import { monitorFragment, screensaver } from "./display";
 import { standbyGlass } from "./tv-art";
 import { sticker, projects } from "./projects";
 import { Block } from "./shapes";
@@ -40,7 +40,6 @@ type Props = {
   studio: StudioState;
   hover: number | null;
   index: number;
-  font: string;
   inserted: boolean;
   onArrival: (view: View) => void;
   onDock: () => void;
@@ -52,41 +51,40 @@ const trim = "#b8af9d",
   dark = "#302e31",
   red = "#ff5124";
 function Monitor({
-  font,
-  index,
   progress,
   reduced,
-}: Pick<Props, "font" | "index"> & {
+}: {
   progress: React.RefObject<number>;
   reduced: MediaQueryList;
 }) {
   const glass = useMemo(() => standbyGlass(), []);
-  const title = useMemo(
-    () => display(font, projects[index].name.toUpperCase()),
-    [font, index],
-  );
   useEffect(() => () => glass.dispose(), [glass]);
-  useEffect(() => () => title.dispose(), [title]);
   const tube = useRef<ShaderMaterial>(null);
   const elapsed = useRef(0);
   const uniforms = useMemo(
     () => ({
       glass: { value: glass },
-      title: { value: title },
-      power: { value: 0 },
+      transfer: { value: 0 },
+      loaderScale: { value: 1 },
       center: { value: new Vector2() },
       tint: { value: new Color() },
     }),
-    [glass, title],
+    [glass],
   );
-  useFrame((_, delta) => {
+  useFrame(({ size }, delta) => {
     if (!tube.current) return;
     const u = tube.current.uniforms;
-    // Hardware updates the cartridge before this frame. Keep its title
-    // behind the live website until the cartridge starts to lift.
-    u.power.value = MathUtils.clamp((progress.current - 0.49) / 0.22, 0, 1);
-    if (u.power.value === 1) return;
-    if (!reduced.matches) elapsed.current += Math.min(delta, 0.25);
+    // The close-up crops the sides in portrait and the top in landscape.
+    const aspect = size.width / size.height;
+    u.loaderScale.value = Math.min(0.8, aspect, 1.65 / aspect);
+    // Freeze the bounce once the cartridge seats. The camera and the
+    // loader share a timeline, including when the cartridge is ejected.
+    u.transfer.value = Math.max(
+      0,
+      (progress.current - cartridgeSeated) / (1 - cartridgeSeated),
+    );
+    if (!reduced.matches && !u.transfer.value)
+      elapsed.current += Math.min(delta, 0.25);
     const mark = screensaver(reduced.matches ? 0 : elapsed.current);
     u.center.value.set(mark.x, mark.y);
     u.tint.value.set(mark.color);
@@ -353,6 +351,7 @@ function Cartridge({ index }: { index: number }) {
 const smooth = (x: number, a: number, b: number) =>
   MathUtils.smoothstep(x, a, b);
 const monitorScale = 1.05;
+const cartridgeSeated = 0.49;
 const { lerp } = MathUtils;
 
 function Hardware({
@@ -360,7 +359,6 @@ function Hardware({
   studio,
   index,
   hover,
-  font,
   inserted,
   onDock,
   onRest,
@@ -431,7 +429,7 @@ function Hardware({
       const amount = i === index ? t : 0;
       const h = smooth(amount, 0, 0.12);
       const travel = smooth(amount, 0, 0.34);
-      const drop = smooth(amount, 0.34, 0.49);
+      const drop = smooth(amount, 0.34, cartridgeSeated);
       const focus = h * (1 - travel);
       const arch = Math.sin(travel * Math.PI);
       // Pull the shelf copy clear of the books before lowering it.
@@ -471,16 +469,14 @@ function Hardware({
     const ease = smooth(trip.time, 0, 1);
     // Blend with the camera, including when a move is reversed mid-flight.
     const desk = lerp(trip.startDesk, Number(studio.view === "desk"), ease);
-    if (desk !== trip.desk) {
+    if (desk !== trip.desk || t !== prev) {
       trip.desk = desk;
       foreground.current?.traverse((mesh) => {
         if (!(mesh instanceof Mesh)) return;
         const material = mesh.material;
-        material.opacity = lerp(
-          1,
-          material.side === DoubleSide ? 0.1 : 0.19,
-          desk,
-        );
+        // Fade the last traces of the chair out of the monitor close-up.
+        material.opacity =
+          (1 - zoom) * lerp(1, material.side === DoubleSide ? 0.1 : 0.19, desk);
         // Leave the transparent badge art and contact shadows alone. Solid
         // meshes must stop writing depth or the pixel pass inks their edges.
         const faded = desk > 0;
@@ -587,12 +583,7 @@ function Hardware({
         />
       </group>
       <group name="desk" position={layout.monitor} scale={monitorScale}>
-        <Monitor
-          font={font}
-          index={index}
-          progress={progress}
-          reduced={reduced}
-        />
+        <Monitor progress={progress} reduced={reduced} />
       </group>
       <Discs
         layout={layout}
