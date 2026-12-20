@@ -3,7 +3,7 @@ import type { calendarFrame } from "./views";
 
 export type Selection = { offset: number; day: string | null };
 type Frame = ReturnType<typeof calendarFrame>;
-export const palette = ["#303e47", "#125336", "#10833f", "#29b859", "#63e77c"];
+export const palette = ["#174457", "#0b8e8b", "#0cc391", "#42ec92", "#b6ff97"];
 
 const date = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
@@ -35,7 +35,7 @@ export function calendarRange(days: Day[], frame: Frame) {
   const slot = (day: Day) => (Date.parse(day.date) - sunday) / 86400000;
   const last = days[days.length - 1];
   const weeks = last ? Math.floor(slot(last) / 7) + 1 : 0;
-  const columns = frame.compact ? 13 : Math.max(weeks, 1);
+  const columns = frame.compact ? 13 : frame.city ? 26 : Math.max(weeks, 1);
   const limit = Math.max(0, weeks - columns);
   return { days, frame, columns, limit, slot };
 }
@@ -79,8 +79,12 @@ export function modelView(
         column,
         row,
         x: frame.left + (column + 0.5) * step,
-        z: frame.centerZ + (row - 3) * frame.rowStep,
-        height: frame.rowStep * (day.count ? 0.19 + strength * 0.73 : 0.06),
+        z: (row - 3) * frame.rowStep,
+        height: frame.city
+          ? day.count
+            ? 0.11 + ((frame.tallest - 0.11) * day.count) / peak
+            : 0.025
+          : frame.rowStep * (day.count ? 0.19 + strength * 0.73 : 0.06),
         label: dateLabel(day) + ", " + contributions(day.count),
       },
     ];

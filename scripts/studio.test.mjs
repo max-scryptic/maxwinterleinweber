@@ -36,6 +36,7 @@ import {
   roomWidth,
   floor,
   calendarFrame,
+  hologramPoint,
   windowFrame,
   studioWindow,
   television,
@@ -278,25 +279,37 @@ test("panning the room fully right leaves space beside the model", () => {
   }
 });
 
-test("the whole model, its tallest roof and the plaque clear the navigation", () => {
+test("the projector, skyline, calendar and profile link clear the navigation", () => {
   for (const [w, h] of screens) {
-    const pose = shot("activity", arrangement(w, h));
-    const base = calendarFrame(arrangement(w, h));
-    for (const side of [-1, 1]) {
-      for (const [z, y] of [
-        [base.depth / 2, 0],
-        [-base.depth / 2, base.top],
-        [base.centerZ - 3.5 * base.rowStep, base.top + base.rowStep],
-      ]) {
-        const [x, v] = project(pose, [
-          modelAt[0] + (side * base.width) / 2,
-          floor + y,
-          modelAt[2] + z,
+    const layout = arrangement(w, h);
+    const pose = shot("activity", layout);
+    function check(point) {
+      const [x, y] = project(pose, point);
+      assert.ok(
+        Math.abs(x) < w / 2 && h / 2 + y > 48 && h / 2 - y > 52,
+        w + " by " + h + " at " + point,
+      );
+    }
+    for (const city of [true, false]) {
+      const f = calendarFrame(layout, city);
+      for (const sign of [-1, 1]) {
+        check([modelAt[0] + (sign * f.width) / 2, floor, modelAt[2] + 1.45]);
+        check([
+          modelAt[0],
+          floor + f.header / Math.cos(pose.pitch),
+          modelAt[2],
         ]);
-        assert.ok(
-          Math.abs(x) < w / 2 && h / 2 + v > 48 && h / 2 - v > 52,
-          w + " by " + h,
-        );
+        for (const end of [-1, 1]) {
+          check(hologramPoint(f, (sign * f.width) / 2, 0, (end * f.depth) / 2));
+          check(
+            hologramPoint(
+              f,
+              (sign * f.gridWidth) / 2,
+              city ? f.tallest : f.rowStep,
+              end * 3.5 * f.rowStep,
+            ),
+          );
+        }
       }
     }
   }

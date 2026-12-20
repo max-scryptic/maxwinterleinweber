@@ -1,10 +1,20 @@
-import { useEffect, useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
-import { Group, LinearFilter, MathUtils } from "three";
+import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
+import {
+  AdditiveBlending,
+  DoubleSide,
+  Group,
+  LinearFilter,
+  Matrix4,
+  type InstancedMesh,
+  type MeshBasicMaterial,
+  MathUtils,
+  type Texture,
+} from "three";
 import { githubMarkPath } from "../marks";
 import { art, Block } from "./shapes";
 import { Contact } from "./surfaces";
-import { modelAt } from "./views";
+import { modelAt, projectionPitch, projectionPose } from "./views";
 import {
   contributions,
   dateLabel,
@@ -14,289 +24,482 @@ import {
 } from "./model-layout";
 import { towers } from "./miniatures";
 
-const gold = "#ffc88b",
-  paper = "#ffeed1",
-  mint = "#91eab0";
-function faceplate(model: ModelView) {
-  const { frame: f, months, step, cells, total } = model;
-  const { compact, width, depth, headerZ, legendZ } = f;
-  const scale = 200;
+const mint = "#72ffcd",
+  ice = "#d7fbff",
+  gold = "#ffc27c",
+  graphite = "#182038";
+type Frame = ModelView["frame"];
+
+function useMap(map: Texture) {
+  useEffect(() => () => map.dispose(), [map]);
+  return map;
+}
+
+function Heading({
+  model,
+  ink,
+}: {
+  model: ModelView;
+  ink: RefObject<MeshBasicMaterial | null>;
+}) {
+  const { frame: f, total, cells } = model;
+  const { compact, width, header } = f;
+  const available = cells.length > 0;
+  const map = useMap(
+    useMemo(
+      () =>
+        art(1536, compact ? 400 : 168, (c) => {
+          const h = c.canvas.height;
+          const g = c.createLinearGradient(0, 0, 1536, 0);
+          g.addColorStop(0, "#03172100");
+          g.addColorStop(0.1, "#031721e6");
+          g.addColorStop(0.9, "#031721e6");
+          g.addColorStop(1, "#03172100");
+          c.fillStyle = g;
+          c.fillRect(0, 0, 1536, h);
+          c.textBaseline = "middle";
+          c.shadowBlur = 18;
+          c.shadowColor = "#1eeabb88";
+          c.save();
+          c.translate(compact ? 424 : 126, compact ? 48 : 40);
+          const scale = compact ? 8.8 : 5.1;
+          c.scale(scale, scale);
+          c.fillStyle = ice;
+          c.fill(new Path2D(githubMarkPath));
+          c.restore();
+          c.font = compact ? "bold 130px Arial" : "bold 78px Arial";
+          c.fillStyle = ice;
+          c.fillText("GitHub", compact ? 599 : 235, compact ? 127 : 86);
+          c.strokeStyle = mint;
+          c.lineWidth = compact ? 13 : 8;
+          const x = compact ? 1050 : 522,
+            y = compact ? 146 : 101,
+            d = compact ? 59 : 34;
+          c.beginPath();
+          c.moveTo(x, y);
+          c.lineTo(x + d, y - d);
+          c.moveTo(x + 4, y - d);
+          c.lineTo(x + d, y - d);
+          c.lineTo(x + d, y - 4);
+          c.stroke();
+          c.fillStyle = mint;
+          c.font = compact ? "bold 78px monospace" : "bold 43px monospace";
+          c.textAlign = compact ? "center" : "right";
+          c.fillText(
+            available
+              ? contributions(total) + " in the last year"
+              : "Activity unavailable",
+            compact ? 768 : 1410,
+            compact ? 290 : 87,
+            compact ? 1320 : 805,
+          );
+          c.fillStyle = "#50edcd";
+          c.fillRect(145, h - 5, 1246, 3);
+          c.fillRect(145, h - 10, 64, 8);
+          c.fillRect(1327, h - 10, 64, 8);
+        }),
+      [compact, total, available],
+    ),
+  );
+  return (
+    <mesh
+      name="github-link"
+      position={[0, header / Math.cos(projectionPitch), 0]}
+      rotation={[-projectionPitch, 0, 0]}
+    >
+      <planeGeometry args={[width, (width * (compact ? 400 : 168)) / 1536]} />
+      <meshBasicMaterial ref={ink} map={map} transparent depthWrite={false} />
+    </mesh>
+  );
+}
+
+function streets(model: ModelView) {
+  const { frame: f, months, step } = model;
+  const { width, depth, city, compact, left, rowStep } = f;
+  const scale = 180;
   const map = art(Math.round(width * scale), Math.round(depth * scale), (c) => {
     c.translate(c.canvas.width / 2, c.canvas.height / 2);
     c.scale(scale, scale);
-    function label(
-      text: string,
-      x: number,
-      z: number,
-      size: number,
-      color: string,
-      align: CanvasTextAlign = "left",
-      max = width,
-    ) {
-      c.fillStyle = color;
-      c.textAlign = align;
-      c.textBaseline = "middle";
-      c.font = "bold " + size + "px monospace";
-      c.fillText(text, x, z, max);
+    c.fillStyle = "#041c30ed";
+    c.strokeStyle = "#50f7dc";
+    c.lineWidth = 0.026;
+    c.beginPath();
+    c.roundRect(
+      -width / 2 + 0.025,
+      -depth / 2 + 0.025,
+      width - 0.05,
+      depth - 0.05,
+      0.09,
+    );
+    c.fill();
+    c.stroke();
+    c.strokeStyle = "#41d4ff59";
+    c.lineWidth = 0.009;
+    for (let i = 0; i <= model.columns; i++) {
+      c.fillStyle = i % 4 === 0 ? "#43fce072" : "#42caff45";
+      c.fillRect(left + i * step - 0.005, -3.5 * rowStep, 0.01, 7 * rowStep);
     }
-    c.fillStyle = "#101e24";
-    c.fillRect(-width / 2, -depth / 2, width, depth);
-    const margin = width / 2 - 0.46;
-    c.fillStyle = "#3e5352";
-    c.fillRect(-margin, compact ? -2.055 : -1.135, margin * 2, 0.013);
-    c.fillRect(-margin, compact ? 1.635 : 0.857, margin * 2, 0.013);
-    if (cells.length) {
-      const size = compact ? 0.245 : 0.14;
-      for (const { column, name } of months) {
-        label(
-          name,
-          Math.min(f.left + column * step, margin - size * 1.85),
-          compact ? -1.8 : -0.904,
-          size,
-          paper,
+    for (let j = 0; j <= 7; j++) {
+      c.fillStyle = "#45e3f254";
+      c.fillRect(left, (j - 3.5) * rowStep - 0.005, f.gridWidth, 0.01);
+    }
+    c.fillStyle = mint;
+    for (const x of [-1, 1])
+      for (const y of [-1, 1]) {
+        c.fillRect(
+          x * (width / 2 - 0.12),
+          y * (depth / 2 - 0.12),
+          -x * 0.24,
+          0.026,
+        );
+        c.fillRect(
+          x * (width / 2 - 0.12),
+          y * (depth / 2 - 0.12),
+          0.026,
+          -y * 0.14,
         );
       }
-      for (const [row, name] of [
-        [1, "Mon"],
-        [3, "Wed"],
-        [5, "Fri"],
-      ] as const)
-        label(
-          name,
-          f.left - 0.089,
-          f.centerZ + (row - 3) * f.rowStep,
-          size,
-          "#b4c7c9",
-          "right",
-        );
-      const swatch = compact ? 0.224 : 0.135;
-      const start = margin - swatch * 10.4;
-      label("Less", start - swatch * 0.74, legendZ, size, "#bdcfcf", "right");
+    if (!model.cells.length) return;
+    c.fillStyle = ice;
+    c.textBaseline = "middle";
+    const size = compact ? 0.25 : 0.156;
+    c.font = "bold " + size + "px monospace";
+    for (const { column, name } of months) {
+      const x = Math.min(left + step * column, width / 2 - size * 2.7);
+      c.fillRect(
+        x,
+        (city ? 1 : -1) * (rowStep * 3.5 + 0.04),
+        0.025,
+        city ? 0.072 : -0.072,
+      );
+      c.save();
+      c.translate(
+        x,
+        (city ? 1 : -1) * (rowStep * 3.5 + (compact ? 0.35 : 0.24)),
+      );
+      if (city) c.scale(1, 1.56);
+      c.fillText(name, 0, 0);
+      c.restore();
+    }
+    if (!city) {
+      c.textAlign = "right";
+      for (const [row, day] of [
+        [-2, "Mon"],
+        [0, "Wed"],
+        [2, "Fri"],
+      ] as const) {
+        c.fillText(day, left - 0.095, row * rowStep);
+      }
+      const z = depth / 2 - (compact ? 0.36 : 0.24);
+      c.fillText("Less", -size * 3.6, z);
+      c.textAlign = "left";
+      c.fillText("More", size * 3.6, z);
       palette.forEach((color, i) => {
         c.fillStyle = color;
-        c.fillRect(
-          start + swatch * 1.33 * i,
-          legendZ - swatch / 2,
-          swatch,
-          swatch,
-        );
+        c.fillRect((i - 2) * size * 1.25 - size / 2, z - size / 2, size, size);
       });
-      label("More", margin, legendZ, size, "#bdcfcf", "right");
-      if (compact) label("Activity", -margin, legendZ, size, "#bdcfcf");
-      if (compact) {
-        label(
-          contributions(total),
-          margin,
-          headerZ - 0.158,
-          0.295,
-          mint,
-          "right",
-          3.82,
-        );
-        label(
-          "in the last year",
-          margin,
-          headerZ + 0.164,
-          0.25,
-          "#c8d2ce",
-          "right",
-        );
-      } else {
-        label(
-          contributions(total) + " in the last year",
-          margin,
-          headerZ,
-          0.174,
-          mint,
-          "right",
-        );
-      }
-    } else {
-      label(
-        "Activity unavailable",
-        0,
-        0,
-        compact ? 0.36 : 0.27,
-        paper,
-        "center",
-      );
     }
   });
-  map.repeat.set((width - 0.36) / width, (depth - 0.36) / depth);
-  map.offset.set(0.18 / width, 0.18 / depth);
   map.magFilter = LinearFilter;
   return map;
 }
 
-function Profile({ model }: { model: ModelView }) {
-  const logo = useMemo(
-    () =>
-      art(560, 144, (c) => {
-        c.save();
-        c.fillStyle = paper;
-        c.translate(8, 14);
-        c.scale(7, 7);
-        c.fill(new Path2D(githubMarkPath));
-        c.restore();
-        c.fillStyle = paper;
-        c.font = "bold 93px Arial, sans-serif";
-        c.fillText("GitHub", 144, 103);
-        c.strokeStyle = gold;
-        c.lineWidth = 10;
-        c.beginPath();
-        c.moveTo(482, 98);
-        c.lineTo(534, 46);
-        c.moveTo(490, 46);
-        c.lineTo(534, 46);
-        c.lineTo(534, 90);
-        c.stroke();
-      }),
-    [],
+function Projector({ model, active }: { model: ModelView; active?: Cell }) {
+  const { frame: f, limit, offset, cells } = model;
+  const { width, compact, city } = f;
+  const first = cells[0],
+    last = cells.at(-1);
+  const display = useMap(
+    useMemo(
+      () =>
+        art(1200, 220, (c) => {
+          c.fillStyle = "#03121c";
+          c.fillRect(0, 0, 1200, 220);
+          c.textAlign = "center";
+          c.textBaseline = "middle";
+          c.shadowColor = "#07ffc57a";
+          c.shadowBlur = 14;
+          const day = active?.day;
+          const range =
+            first && last
+              ? dateLabel(first.day) + " – " + dateLabel(last.day)
+              : "GitHub";
+          c.fillStyle = day ? gold : ice;
+          if (compact) {
+            c.font = "bold 94px monospace";
+            c.fillText(
+              day ? dateLabel(day) : first ? dateLabel(first.day) : range,
+              600,
+              62,
+              1120,
+            );
+            c.fillStyle = mint;
+            c.fillText(
+              day
+                ? contributions(day.count)
+                : last
+                  ? "– " + dateLabel(last.day)
+                  : "",
+              600,
+              161,
+              1110,
+            );
+          } else {
+            c.font = "bold 71px monospace";
+            c.fillText(
+              day ? dateLabel(day) : range,
+              day ? 266 : 600,
+              112,
+              day ? 463 : 1110,
+            );
+            c.fillStyle = mint;
+            if (day) c.fillText(contributions(day.count), 843, 112, 618);
+          }
+        }),
+      [compact, active, first, last],
+    ),
   );
-  useEffect(() => () => logo.dispose(), [logo]);
-  const { frame: f } = model;
-  const w = f.compact ? 2.15 : 1.58;
-  return (
-    <mesh
-      name="github-link"
-      position={[-f.width / 2 + 0.46 + w / 2, 0.012, f.headerZ]}
-      rotation={[-Math.PI / 2, 0, 0]}
-    >
-      <planeGeometry args={[w, (w * 144) / 560]} />
-      <meshBasicMaterial map={logo} transparent depthWrite={false} />
-    </mesh>
+  const key = useMap(
+    useMemo(
+      () =>
+        art(420, 160, (c) => {
+          c.fillStyle = graphite;
+          if (city) {
+            for (let x = 0; x < 3; x++)
+              for (let y = 0; y < 3; y++)
+                c.fillRect(39 + 29 * x, 41 + 29 * y, 22, 22);
+          } else {
+            for (let i = 0; i < 3; i++) {
+              const h = [56, 93, 73][i];
+              c.fillRect(39 + 29 * i, 124 - h, 22, h);
+            }
+          }
+          c.font = "bold 85px monospace";
+          c.fillText(city ? "GRID" : "CITY", 161, 109, 223);
+        }),
+      [city],
+    ),
   );
-}
-
-function Readout({ model, active }: { model: ModelView; active?: Cell }) {
-  const { cells, frame: f } = model;
-  const { compact } = f;
-  const w = compact ? 4.55 : 5.12,
-    h = compact ? 0.78 : 0.59;
-  const display = useMemo(
-    () =>
-      art(1200, 200, (c) => {
-        c.fillStyle = "#091618";
-        c.fillRect(0, 0, 1200, 200);
-        c.strokeStyle = "#425e55";
-        c.lineWidth = 5;
-        c.strokeRect(2.5, 2.5, 1195, 195);
-        c.textAlign = "center";
-        c.textBaseline = "middle";
-        const day = active?.day;
-        const first = cells[0].day,
-          last = cells[cells.length - 1].day;
-        const when = day
-          ? dateLabel(day)
-          : dateLabel(first) + " – " + dateLabel(last);
-        const amount = day ? contributions(day.count) : "";
-        if (compact) {
-          c.font = "bold 80px monospace";
-          c.fillStyle = day ? gold : paper;
-          c.fillText(when, 600, day ? 60 : 103, 1110);
-          c.fillStyle = mint;
-          c.fillText(amount, 600, 146, 1090);
-        } else {
-          c.font = "bold 69px monospace";
-          c.fillStyle = day ? gold : paper;
-          c.fillText(when, day ? 272 : 600, 104, day ? 482 : 1100);
-          c.fillStyle = mint;
-          c.fillText(amount, 852, 104, 635);
-        }
-      }),
-    [active, cells, compact],
-  );
-  useEffect(() => () => display.dispose(), [display]);
-  return (
-    <mesh
-      position={[compact ? 0 : -1.57, 0.013, f.panelZ]}
-      rotation={[-Math.PI / 2, 0, 0]}
-    >
-      <planeGeometry args={[w, h]} />
-      <meshBasicMaterial map={display} />
-    </mesh>
-  );
-}
-
-function Calendar({
-  model,
-  active,
-  focused,
-}: {
-  model: ModelView;
-  active?: Cell;
-  focused: boolean;
-}) {
-  const { frame: f, offset, limit, step } = model;
-  const geometry = useMemo(() => towers(model), [model]);
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  const blocks = useRef<Group>(null);
-  const reduced = useMemo(
-    () => matchMedia("(prefers-reduced-motion: reduce)"),
-    [],
-  );
-  // The skyline settles into seven readable rows as the camera approaches.
-  useFrame(({ invalidate }, delta) => {
-    const group = blocks.current;
-    if (!group) return;
-    const target = focused ? 1 : 3;
-    const y = reduced.matches
-      ? target
-      : MathUtils.damp(group.scale.y, target, 6, Math.min(delta, 0.12));
-    if (Math.abs(y - target) < 0.002) group.scale.y = target;
-    else {
-      group.scale.y = y;
-      invalidate();
-    }
-  });
-  const size = Math.min(step, f.rowStep) * 0.86;
   return (
     <>
-      <group ref={blocks}>
-        <mesh geometry={geometry}>
-          <meshBasicMaterial vertexColors />
-        </mesh>
-        {active && (
-          <mesh
-            name={"day-" + active.day.date}
-            position={[active.x, active.height / 2, active.z]}
-          >
-            <boxGeometry args={[size, active.height + 0.012, size]} />
-            <meshBasicMaterial color={gold} />
+      <Contact width={width * 1.4} depth={4.1} />
+      <Block
+        at={[0, 0.17, 0]}
+        size={[width - 0.25, 0.29, 2.37]}
+        color="#131429"
+        radius={0.08}
+      />
+      <Block
+        at={[0, 0.32, 0]}
+        size={[width - 0.15, 0.11, 2.45]}
+        color="#b78157"
+        radius={0.05}
+      />
+      <Block
+        at={[0, 0.51, -0.16]}
+        size={[width, 0.49, 2.25]}
+        color="#34405b"
+        radius={0.135}
+      />
+      <Block
+        at={[0, 0.746, -0.22]}
+        size={[width - 0.32, 0.045, 1.76]}
+        color={graphite}
+        radius={0.06}
+      />
+      {[-1, 1].map((side) => (
+        <group key={side} position={[side * (width / 2 - 1.15), 0.784, -0.26]}>
+          {Array.from({ length: 10 }, (_, i) => (
+            <Block
+              key={i}
+              at={[(i - 4.5) * 0.149, 0, 0]}
+              size={[0.074, 0.024, 1]}
+              color="#080f21"
+            />
+          ))}
+          <mesh position={[0, 0.02, 0.62]}>
+            <boxGeometry args={[1.45, 0.025, 0.045]} />
+            <meshBasicMaterial color={mint} />
           </mesh>
-        )}
-      </group>
-      <Readout model={model} active={active} />
-      {limit > 0 &&
-        ([1, -1] as const).map((dir) => {
+        </group>
+      ))}
+      <group
+        position={[0, f.panelY, f.panelZ]}
+        rotation={[-projectionPitch, 0, 0]}
+      >
+        <Block
+          at={[0, 0, -0.17]}
+          size={[width - 0.07, 1.03, 0.36]}
+          color="#263246"
+          radius={0.09}
+        />
+        <Block
+          at={[f.readoutX, 0, 0]}
+          size={[f.readoutWidth + 0.15, 0.84, 0.09]}
+          color="#070e1a"
+          radius={0.035}
+        />
+        <mesh position={[f.readoutX, 0, 0.055]}>
+          <planeGeometry args={[f.readoutWidth, 0.68]} />
+          <meshBasicMaterial map={display} />
+        </mesh>
+        {([1, -1] as const).map((dir) => {
           const enabled = dir === 1 ? offset < limit : offset > 0;
           return (
             <group
               key={dir}
               name={"page-" + dir}
-              position={[-dir * f.arrowX, 0, f.panelZ]}
+              position={[f.readoutX - dir * f.arrowX, 0, 0]}
             >
-              <mesh position={[0, 0.055, 0]}>
-                <cylinderGeometry args={[0.37, 0.39, 0.12, 32]} />
-                <meshStandardMaterial color="#100f16" />
-              </mesh>
-              <mesh position={[0, 0.09, 0]}>
-                <cylinderGeometry args={[0.317, 0.34, 0.115, 32]} />
-                <meshBasicMaterial color={enabled ? gold : "#52483f"} />
-              </mesh>
+              <Block
+                at={[0, 0, 0.06]}
+                size={[0.79, 0.76, 0.18]}
+                color="#0b1222"
+                radius={0.06}
+              />
+              <Block
+                at={[0, 0, 0.14]}
+                size={[0.704, 0.65, 0.16]}
+                color={enabled ? "#72b5c7" : "#39445a"}
+                radius={0.045}
+              />
               <mesh
-                position={[dir * 0.02, 0.15, 0]}
-                rotation={[-Math.PI / 2, 0, dir === 1 ? Math.PI : 0]}
+                position={[dir * 0.028, 0, 0.23]}
+                rotation={[0, 0, dir === 1 ? Math.PI : 0]}
               >
-                <circleGeometry args={[0.172, 3]} />
-                <meshBasicMaterial color="#29232a" />
+                <circleGeometry args={[0.195, 3]} />
+                <meshBasicMaterial color={enabled ? ice : "#1c2b40"} />
               </mesh>
             </group>
           );
         })}
+        <group position={[f.switchX, 0, 0]} name="projection-switch">
+          <Block
+            at={[0, 0, 0.06]}
+            size={[f.switchWidth + 0.1, 0.76, 0.17]}
+            color="#101423"
+            radius={0.05}
+          />
+          <Block
+            at={[0, 0, 0.155]}
+            size={[f.switchWidth, 0.65, 0.15]}
+            color="#ffac56"
+            radius={0.044}
+          />
+          <mesh position={[0, 0, 0.236]}>
+            <planeGeometry args={[f.switchWidth * 0.94, 0.55]} />
+            <meshBasicMaterial map={key} transparent />
+          </mesh>
+        </group>
+      </group>
     </>
   );
 }
+
+// A fan of light from the lens, with bright vertical filaments tapering
+// into the floating street grid. The lens stays in the room at all times.
+function Lens({
+  frame: f,
+  beam,
+}: {
+  frame: Frame;
+  beam: RefObject<Group | null>;
+}) {
+  const fan = useMap(
+    useMemo(
+      () =>
+        art(1024, 256, (c) => {
+          const fade = c.createLinearGradient(0, 0, 0, 256);
+          fade.addColorStop(0, "#11b2dc27");
+          fade.addColorStop(0.65, "#03e6cc45");
+          fade.addColorStop(1, "#6effe4e6");
+          c.fillStyle = fade;
+          c.fillRect(0, 0, 1024, 256);
+          for (let i = 0; i < 130; i++) {
+            c.fillStyle = i % 7 === 0 ? "#4defed66" : "#00efff29";
+            c.fillRect((i * i * 19) % 1024, 0, 1 + (i % 3), 256);
+          }
+        }),
+      [],
+    ),
+  );
+  const halo = useMap(
+    useMemo(
+      () =>
+        art(256, 256, (c) => {
+          const gradient = c.createRadialGradient(128, 128, 0, 128, 128, 128);
+          gradient.addColorStop(0, "#65fffbea");
+          gradient.addColorStop(0.25, "#00fcea69");
+          gradient.addColorStop(1, "#00a9fc00");
+          c.fillStyle = gradient;
+          c.fillRect(0, 0, 256, 256);
+        }),
+      [],
+    ),
+  );
+  return (
+    <group position={[0, 0.79, -0.22]}>
+      <group scale={[1.86, 1, 1]}>
+        <mesh>
+          <cylinderGeometry args={[0.83, 0.87, 0.1, 48]} />
+          <meshBasicMaterial color="#081426" />
+        </mesh>
+        {[0.35, 0.54, 0.73].map((r) => (
+          <mesh
+            key={r}
+            rotation={[-Math.PI / 2, 0, 0]}
+            position={[0, 0.065, 0]}
+          >
+            <ringGeometry args={[r, r + 0.025, 64]} />
+            <meshBasicMaterial color={r === 0.54 ? "#1083b1" : mint} />
+          </mesh>
+        ))}
+      </group>
+      <mesh position={[0, 0.085, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[5.6, 2.36]} />
+        <meshBasicMaterial
+          map={halo}
+          transparent
+          blending={AdditiveBlending}
+          depthWrite={false}
+        />
+      </mesh>
+      <group ref={beam}>
+        <mesh>
+          <cylinderGeometry args={[f.width * 0.45, 0.67, 1, 64, 1, true]} />
+          <meshBasicMaterial
+            map={fan}
+            side={DoubleSide}
+            transparent
+            blending={AdditiveBlending}
+            depthWrite={false}
+          />
+        </mesh>
+      </group>
+      <mesh position={[0, 0.11, 0]}>
+        <planeGeometry args={[5.4, 1.14]} />
+        <meshBasicMaterial
+          map={halo}
+          transparent
+          blending={AdditiveBlending}
+          depthWrite={false}
+        />
+      </mesh>
+      <mesh position={[0, -0.77, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[f.width * 1.55, 7]} />
+        <meshBasicMaterial
+          map={halo}
+          transparent
+          opacity={0.35}
+          blending={AdditiveBlending}
+          depthWrite={false}
+        />
+      </mesh>
+    </group>
+  );
+}
+
+const sparkCount = 48;
 
 export function Maquette({
   model,
@@ -307,62 +510,164 @@ export function Maquette({
   active?: Cell;
   focused: boolean;
 }) {
-  const { width, depth, top } = model.frame;
-  const map = useMemo(() => faceplate(model), [model]);
-  useEffect(() => () => map.dispose(), [map]);
+  const { frame: f, step } = model;
+  const surface = useMap(useMemo(() => streets(model), [model]));
+  const geometry = useMemo(() => towers(model), [model]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  const air = useRef<Group>(null);
+  const city = useRef<Group>(null);
+  const beam = useRef<Group>(null);
+  const ink = useRef<MeshBasicMaterial>(null);
+  const shade = useRef<MeshBasicMaterial>(null);
+  const sparks = useRef<InstancedMesh>(null);
+  const matrix = useMemo(() => new Matrix4(), []);
+  const shadow = useMap(
+    useMemo(
+      () =>
+        art(256, 256, (c) => {
+          const g = c.createRadialGradient(128, 128, 0, 128, 128, 128);
+          g.addColorStop(0, "#02172de6");
+          g.addColorStop(0.55, "#060f26ac");
+          g.addColorStop(1, "#060f2600");
+          c.fillStyle = g;
+          c.fillRect(0, 0, 256, 256);
+        }),
+      [],
+    ),
+  );
+  const reduced = useMemo(
+    () => matchMedia("(prefers-reduced-motion: reduce)"),
+    [],
+  );
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    let timer: number | undefined;
+    function resume() {
+      window.clearInterval(timer);
+      if (focused && f.city && !reduced.matches && !document.hidden)
+        timer = window.setInterval(invalidate, 80);
+      invalidate();
+    }
+    resume();
+    document.addEventListener("visibilitychange", resume);
+    reduced.addEventListener("change", resume);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", resume);
+      reduced.removeEventListener("change", resume);
+    };
+  }, [focused, f.city, invalidate, reduced]);
+  const lift = useRef(0);
+  const skyline = useRef(Number(f.city));
+  useFrame(({ clock }, dt) => {
+    if (
+      !air.current ||
+      !city.current ||
+      !beam.current ||
+      !ink.current ||
+      !shade.current
+    )
+      return;
+    const advance = (value: number, on: boolean, duration: number) =>
+      reduced.matches
+        ? Number(on)
+        : MathUtils.clamp(
+            value + ((on ? 1 : -1) * Math.min(dt, 0.1)) / duration,
+            0,
+            1,
+          );
+    lift.current = advance(lift.current, focused, 0.85);
+    skyline.current = advance(skyline.current, f.city, 0.42);
+    if (lift.current !== Number(focused) || skyline.current !== Number(f.city))
+      invalidate();
+    const ease = MathUtils.smoothstep(lift.current, 0, 1);
+    const turn = MathUtils.smoothstep(skyline.current, 0, 1);
+    const pose = projectionPose(f.compact, turn);
+    const scale = 0.69 + 0.31 * ease;
+    air.current.scale.setScalar(scale);
+    air.current.rotation.set(pose.tilt, pose.yaw, 0);
+    air.current.position.y = pose.top * (0.67 + 0.33 * ease);
+    city.current.scale.y = f.city
+      ? (0.45 + 0.55 * ease) * (0.04 + 0.96 * turn)
+      : 1;
+    // Keep the light attached to the lens while the projection lifts and turns.
+    const height = air.current.position.y - 0.87;
+    beam.current.scale.set(scale, height, 0.29 * scale);
+    beam.current.position.y = height / 2 + 0.08;
+    ink.current.opacity = MathUtils.smoothstep(lift.current, 0.5, 1);
+    shade.current.opacity = ease;
+    shade.current.visible = ease > 0;
+    ink.current.visible = ink.current.opacity > 0;
+    if (sparks.current) {
+      const time = reduced.matches ? 0 : clock.elapsedTime;
+      for (let i = 0; i < sparkCount; i++) {
+        const u = (i * 0.618 + time * 0.124) % 1;
+        const size = 0.024 * Math.sin(Math.PI * u);
+        matrix
+          .makeScale(size, size, size)
+          .setPosition(
+            (((i * 0.7549) % 1) - 0.5) * f.width,
+            0.13 + u * f.tallest,
+            (((i * 0.423) % 1) - 0.5) * f.depth,
+          );
+        sparks.current.setMatrixAt(i, matrix);
+      }
+      sparks.current.instanceMatrix.needsUpdate = true;
+    }
+  });
+  const size = Math.min(step, f.rowStep) * (f.city ? 0.835 : 0.9);
   return (
     <group position={modelAt}>
-      <Contact width={width * 1.4} depth={depth * 1.45} />
+      <Heading model={model} ink={ink} />
+      <mesh
+        position={[0, 3, -3.65]}
+        rotation={[-projectionPitch, 0, 0]}
+        renderOrder={-1}
+      >
+        <planeGeometry args={[f.width * 2.5, 9.5]} />
+        <meshBasicMaterial
+          ref={shade}
+          transparent
+          depthWrite={false}
+          map={shadow}
+        />
+      </mesh>
       <group name="maquette">
-        <Block
-          at={[0, 0.11, 0]}
-          size={[width - 0.14, 0.22, depth - 0.14]}
-          color="#331e22"
-          radius={0.06}
-        />
-        <Block
-          at={[0, 0.197, 0]}
-          size={[width - 0.06, 0.044, depth - 0.06]}
-          color="#e6ab5f"
-        />
-        <Block
-          at={[0, 0.315, 0]}
-          size={[width, 0.21, depth]}
-          color="#87482d"
-          radius={0.065}
-        />
-        <Block
-          at={[0, 0.405, 0]}
-          size={[width - 0.28, 0.045, depth - 0.28]}
-          color="#f5c177"
-          radius={0.02}
-        />
-        <group position={[0, top, 0]}>
+        <Projector model={model} active={active} />
+        <Lens frame={f} beam={beam} />
+        <group ref={air}>
           <mesh rotation={[-Math.PI / 2, 0, 0]}>
-            <planeGeometry args={[width - 0.36, depth - 0.36]} />
-            <meshBasicMaterial map={map} />
+            <planeGeometry args={[f.width, f.depth]} />
+            <meshBasicMaterial
+              map={surface}
+              transparent
+              depthWrite={false}
+              side={DoubleSide}
+            />
           </mesh>
-          <Profile model={model} />
-          {model.cells.length > 0 && (
-            <Calendar model={model} active={active} focused={focused} />
-          )}
-          {[-1, 1].flatMap((x) =>
-            [-1, 1].map((z) => (
-              <group
-                key={x + "," + z}
-                position={[x * (width / 2 - 0.305), 0, z * (depth / 2 - 0.305)]}
+          <group ref={city}>
+            <mesh geometry={geometry}>
+              <meshBasicMaterial vertexColors />
+            </mesh>
+            {active && (
+              <mesh
+                name={"day-" + active.day.date}
+                position={[active.x, active.height / 2, active.z]}
               >
-                <mesh>
-                  <cylinderGeometry args={[0.049, 0.058, 0.035, 12]} />
-                  <meshBasicMaterial color="#daa969" />
-                </mesh>
-                <mesh position={[0, 0.019, 0]} rotation={[0, x * 0.7, 0]}>
-                  <boxGeometry args={[0.07, 0.004, 0.014]} />
-                  <meshBasicMaterial color="#775038" />
-                </mesh>
-              </group>
-            )),
-          )}
+                <boxGeometry args={[size, active.height + 0.014, size]} />
+                <meshBasicMaterial color={gold} />
+              </mesh>
+            )}
+            {f.city && focused && (
+              <instancedMesh
+                ref={sparks}
+                args={[undefined, undefined, sparkCount]}
+              >
+                <boxGeometry />
+                <meshBasicMaterial color={mint} />
+              </instancedMesh>
+            )}
+          </group>
         </group>
       </group>
     </group>

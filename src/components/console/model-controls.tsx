@@ -8,18 +8,20 @@ import {
   type ModelView,
 } from "./model-layout";
 import type { Layout } from "./placement";
-import { modelAt, project, shot } from "./views";
+import { hologramPoint, modelAt, project, shot } from "./views";
 import styles from "./console.module.css";
 
 export function ModelControls({
   model,
   selected,
+  switchView,
   layout,
   change,
   highlight,
 }: {
   model: ModelView;
   selected?: Cell;
+  switchView: () => void;
   layout: Layout;
   change: (s: Selection) => void;
   highlight: (name: string | null) => void;
@@ -29,26 +31,59 @@ export function ModelControls({
   const pose = shot("activity", layout);
   const start = useRef<{ x: number; y: number } | null>(null);
   const suppressClick = useRef(false);
-  function place(
-    x: number,
-    z: number,
-    width: number,
-    depth: number,
-    height = 0,
-  ) {
-    const [left, top] = project(pose, [
+  function panel(x: number, width: number, height: number, header = false) {
+    const [dx, dy] = project(pose, [
       modelAt[0] + x,
-      modelAt[1] + base.top + height / 2,
-      modelAt[2] + z,
+      modelAt[1] + (header ? base.header / Math.cos(pose.pitch) : base.panelY),
+      modelAt[2] + (header ? 0 : base.panelZ),
     ]);
+    return {
+      left: layout.width / 2 + dx,
+      top: layout.height / 2 + dy,
+      width: Math.max(40, width * pose.unit),
+      height: Math.max(40, height * pose.unit),
+      zIndex: 1000,
+    };
+  }
+  function building({ x, z, height }: Cell) {
+    const center = project(pose, hologramPoint(base, x, 0, z));
+    if (!base.city)
+      return {
+        left: layout.width / 2 + center[0],
+        top: layout.height / 2 + center[1],
+        width: step * pose.unit,
+        height: base.rowStep * pose.unit,
+      };
+    // Project the roof and both visible walls. Front buildings take priority
+    // where their silhouettes overlap. Every day also has a flat grid target.
+    const half = Math.min(step, base.rowStep) * 0.46;
+    const corners = [
+      [-1, -1, height],
+      [1, -1, height],
+      [1, 1, height],
+      [1, 1, 0],
+      [-1, 1, 0],
+      [-1, -1, 0],
+    ].map(([dx, dz, y]) =>
+      project(pose, hologramPoint(base, x + dx * half, y, z + dz * half)),
+    );
+    const xs = corners.map(([px]) => px),
+      ys = corners.map(([, py]) => py);
+    const left = Math.min(...xs),
+      top = Math.min(...ys);
+    const polygon = corners
+      .map(([px, py]) => px - left + "px " + (py - top) + "px")
+      .join(",");
     return {
       left: layout.width / 2 + left,
       top: layout.height / 2 + top,
-      width: width * pose.unit,
-      height:
-        (depth * Math.sin(pose.pitch) + height * Math.cos(pose.pitch)) *
-        pose.unit,
-      rotate: -Math.atan(Math.sin(pose.pitch) * Math.tan(pose.azimuth)) + "rad",
+      translate: "none",
+      width: Math.max(...xs) - left,
+      height: Math.max(...ys) - top,
+      clipPath: "polygon(" + polygon + ")",
+      zIndex: Math.round(
+        400 + 100 * (z * Math.cos(base.yaw) - x * Math.sin(base.yaw)),
+      ),
     };
   }
   function glow(name: string) {
@@ -135,7 +170,7 @@ export function ModelControls({
         }
       }}
     >
-      {cells.map(({ day, x, z, label }, i) => (
+      {cells.map(({ day, label }, i) => (
         <button
           key={i}
           ref={(node) => {
@@ -146,7 +181,7 @@ export function ModelControls({
           tabIndex={
             (selected ? selected.day === day : i === cells.length - 1) ? 0 : -1
           }
-          style={place(x, z - base.rowStep * 0.11, step, base.rowStep)}
+          style={building(cells[i])}
           {...glow("day-" + day.date)}
           onKeyDown={(e) => {
             const move = {
@@ -180,11 +215,17 @@ export function ModelControls({
             key={direction}
             aria-label={direction === 1 ? "Earlier days" : "Later days"}
             disabled={direction === 1 ? offset === limit : offset === 0}
-            style={place(-direction * base.arrowX, base.panelZ, 1, 1, 0.16)}
+            style={panel(base.readoutX - direction * base.arrowX, 0.95, 0.92)}
             {...glow("page-" + direction)}
             onClick={() => shift(direction)}
           />
         ))}
+      <button
+        aria-label={base.city ? "Show contribution grid" : "Show city skyline"}
+        style={panel(base.switchX, base.switchWidth, 0.95)}
+        {...glow("projection-switch")}
+        onClick={switchView}
+      />
       <a
         href={GITHUB_PROFILE}
         target="_blank"
@@ -196,12 +237,7 @@ export function ModelControls({
             ? ", " + contributions(model.total) + " over the past year"
             : "")
         }
-        style={place(
-          -base.width / 2 + 0.46 + (base.compact ? 1.075 : 0.79),
-          base.headerZ,
-          base.compact ? 2.3 : 1.7,
-          base.compact ? 0.88 : 0.5,
-        )}
+        style={panel(0, base.width * 0.85, base.compact ? 1.6 : 0.85, true)}
         {...glow("github-link")}
       />
       <output className="sr-only">

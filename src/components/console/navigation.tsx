@@ -276,7 +276,7 @@ export function ModelTarget({
   go: Navigate;
   highlight: (name: string | null) => void;
 }) {
-  const base = calendarFrame(layout);
+  const base = calendarFrame(layout, true);
   const corners = [
     [-1, -1, 1],
     [1, -1, 1],
@@ -287,7 +287,7 @@ export function ModelTarget({
   ].map(([dx, dz, dy]) => {
     const [x, y] = project(pose, [
       modelAt[0] + (dx * base.width) / 2,
-      modelAt[1] + dy * (base.top + base.rowStep),
+      modelAt[1] + dy * 3.1,
       modelAt[2] + (dz * base.depth) / 2,
     ]);
     return [layout.width / 2 + x, layout.height / 2 + y];
