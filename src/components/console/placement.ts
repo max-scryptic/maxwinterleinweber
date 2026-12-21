@@ -7,6 +7,10 @@ export type CartridgePose = {
   shelf?: boolean;
 };
 
+export const speakerYaw = -0.48;
+export const speakerSize: Point = [1.59, 2.53, 1.44];
+export const mixerSize: Point = [2.85, 0.4, 2.09];
+
 // The positions stay put between visits, so an item can be found again.
 function loose(
   x: number,
@@ -59,7 +63,12 @@ export function arrangement(width: number, height: number) {
   const poster: Point = compact ? [2.77, 4.59, -3.47] : [4.34, 4.22, -3.47];
   const speaker: Point = [compact ? 3.19 : 3.77, 1.27, -1.28];
   const keyboard: Point = compact ? [-2.3, 0.15, 2.61] : [-2.42, 0.24, 2.96];
-  const mixer: Point = compact ? [2.46, 0.17, 1.02] : [4.89, 0.25, 0.05];
+  const mixerScale = compact ? 0.6 : 0.67;
+  const mixer: Point = [
+    compact ? 2.72 : 5.24,
+    mixerScale * 0.25,
+    compact ? 1.02 : 0.45,
+  ];
   const lamp: Point = compact ? [-4.28, 1.86, -1.65] : [-4.52, 1.86, -1.72];
   const headphones: Point = compact ? [2.51, 0.31, 6.68] : [-3.48, 0.31, 5.1];
   const windowPane: Point = compact ? [-2.95, 5.37, -4.1] : [-4.49, 3.84, -4.1];
@@ -97,6 +106,7 @@ export function arrangement(width: number, height: number) {
     speaker,
     keyboard,
     mixer,
+    mixerScale,
     lamp,
   };
 }

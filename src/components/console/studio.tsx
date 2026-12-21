@@ -4,7 +4,14 @@ import type { VersionId } from "@/lib/figure";
 import type { TvState, View } from "./views";
 import type { Track } from "@/lib/music";
 import { Block } from "./shapes";
-import { pianoKeys, type Layout, type Point } from "./placement";
+import {
+  mixerSize,
+  pianoKeys,
+  speakerSize,
+  speakerYaw,
+  type Layout,
+  type Point,
+} from "./placement";
 
 export function Cord({ points }: { points: Point[] }) {
   const curve = new CatmullRomCurve3(points.map((p) => new Vector3(...p)));
@@ -36,6 +43,7 @@ export type StudioState = {
   readyTrack: number | null;
   onDiscReady: (index: number | null) => void;
   light: boolean;
+  floorLight: boolean;
   playing: boolean;
   note: number | null;
 };
@@ -44,12 +52,7 @@ const charcoal = "#222439";
 function Speaker({ playing }: { playing: boolean }) {
   return (
     <>
-      <Block
-        at={[0, 0, 0]}
-        size={[1.59, 2.53, 1.44]}
-        color="#342535"
-        radius={0.09}
-      />
+      <Block at={[0, 0, 0]} size={speakerSize} color="#342535" radius={0.09} />
       <Block at={[0, 0, 0.72]} size={[1.51, 2.41, 0.08]} color={charcoal} />
       {[0.69, -0.36].map((y, i) => (
         <group key={y} position={[0, y, 0.77]} scale={i ? 1 : 0.55}>
@@ -106,7 +109,7 @@ function Piano({ note }: { note: number | null }) {
 function Mixer({ playing }: { playing: boolean }) {
   return (
     <>
-      <Block at={[0, -0.05, 0]} size={[2.85, 0.4, 2.09]} color="#373951" />
+      <Block at={[0, -0.05, 0]} size={mixerSize} color="#373951" />
       {Array.from({ length: 6 }, (_, i) => (
         <group key={i} position={[-1.12 + i * 0.441, 0.17, 0]}>
           <Block
@@ -243,14 +246,10 @@ export function AudioGear({
       <group name="lamp" position={l.lamp}>
         <Light lit={studio.light} />
       </group>
-      <group position={l.speaker} rotation={[0, -0.48, 0]}>
+      <group position={l.speaker} rotation={[0, speakerYaw, 0]}>
         <Speaker playing={studio.playing} />
       </group>
-      <group
-        position={l.mixer}
-        rotation={[0, -0.38, 0]}
-        scale={l.compact ? 0.68 : 1}
-      >
+      <group position={l.mixer} rotation={[0, -0.38, 0]} scale={l.mixerScale}>
         <Mixer playing={studio.playing} />
       </group>
       <group

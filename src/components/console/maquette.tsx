@@ -8,6 +8,7 @@ import {
   Matrix4,
   type InstancedMesh,
   type MeshBasicMaterial,
+  type ShaderMaterial,
   MathUtils,
   type Texture,
 } from "three";
@@ -401,33 +402,43 @@ function Projector({ model, active }: { model: ModelView; active?: Cell }) {
   );
 }
 
-// A fan of light from the lens, with bright vertical filaments tapering
-// into the floating street grid. The lens stays in the room at all times.
+// Keep the carrier light faint. Slow shafts of light and a travelling
+// pulse define the projection without filling the gap with solid colour.
+const beamVertex = `
+  varying vec2 beamUV;
+  varying vec3 facing;
+  void main() {
+    beamUV = uv;
+    facing = normalMatrix * normal;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+  }
+`;
+const beamFragment = `
+  uniform float time;
+  varying vec2 beamUV;
+  varying vec3 facing;
+  void main() {
+    float h = beamUV.y;
+    float a = beamUV.x * 6.2831853;
+    float rays = pow(.5 + .5 * sin(17. * a + time + 2. * sin(a * 5. - time * .55)), 8.);
+    float wave = pow(.5 + .5 * cos(h * 7. - time * 2.2), 5.);
+    float rim = smoothstep(0., .9, abs(normalize(facing).z));
+    float opacity = (.012 + .032 * rays + .024 * wave + .14 * pow(1. - h, 4.))
+      * rim * (1. - smoothstep(.72, 1., h));
+    gl_FragColor = vec4(.08, .92, .88, opacity);
+    #include <colorspace_fragment>
+  }
+`;
+
 function Lens({
   frame: f,
   beam,
+  light,
 }: {
   frame: Frame;
   beam: RefObject<Group | null>;
+  light: RefObject<ShaderMaterial | null>;
 }) {
-  const fan = useMap(
-    useMemo(
-      () =>
-        art(1024, 256, (c) => {
-          const fade = c.createLinearGradient(0, 0, 0, 256);
-          fade.addColorStop(0, "#11b2dc27");
-          fade.addColorStop(0.65, "#03e6cc45");
-          fade.addColorStop(1, "#6effe4e6");
-          c.fillStyle = fade;
-          c.fillRect(0, 0, 1024, 256);
-          for (let i = 0; i < 130; i++) {
-            c.fillStyle = i % 7 === 0 ? "#4defed66" : "#00efff29";
-            c.fillRect((i * i * 19) % 1024, 0, 1 + (i % 3), 256);
-          }
-        }),
-      [],
-    ),
-  );
   const halo = useMap(
     useMemo(
       () =>
@@ -465,6 +476,7 @@ function Lens({
         <meshBasicMaterial
           map={halo}
           transparent
+          opacity={0.48}
           blending={AdditiveBlending}
           depthWrite={false}
         />
@@ -472,9 +484,11 @@ function Lens({
       <group ref={beam}>
         <mesh>
           <cylinderGeometry args={[f.baseWidth * 0.45, 0.67, 1, 64, 1, true]} />
-          <meshBasicMaterial
-            map={fan}
-            side={DoubleSide}
+          <shaderMaterial
+            vertexShader={beamVertex}
+            fragmentShader={beamFragment}
+            ref={light}
+            uniforms={{ time: { value: 0 } }}
             transparent
             blending={AdditiveBlending}
             depthWrite={false}
@@ -486,6 +500,7 @@ function Lens({
         <meshBasicMaterial
           map={halo}
           transparent
+          opacity={0.48}
           blending={AdditiveBlending}
           depthWrite={false}
         />
@@ -495,7 +510,7 @@ function Lens({
         <meshBasicMaterial
           map={halo}
           transparent
-          opacity={0.35}
+          opacity={0.16}
           blending={AdditiveBlending}
           depthWrite={false}
         />
@@ -524,6 +539,7 @@ export function Maquette({
   const air = useRef<Group>(null);
   const city = useRef<Group>(null);
   const beam = useRef<Group>(null);
+  const beamLight = useRef<ShaderMaterial>(null);
   const ink = useRef<MeshBasicMaterial>(null);
   const shade = useRef<MeshBasicMaterial>(null);
   const sparks = useRef<InstancedMesh>(null);
@@ -547,23 +563,6 @@ export function Maquette({
     [],
   );
   const invalidate = useThree((s) => s.invalidate);
-  useEffect(() => {
-    let timer: number | undefined;
-    function resume() {
-      window.clearInterval(timer);
-      if (focused && f.city && !reduced.matches && !document.hidden)
-        timer = window.setInterval(invalidate, 80);
-      invalidate();
-    }
-    resume();
-    document.addEventListener("visibilitychange", resume);
-    reduced.addEventListener("change", resume);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", resume);
-      reduced.removeEventListener("change", resume);
-    };
-  }, [focused, f.city, invalidate, reduced]);
   const lift = useRef(0);
   const skyline = useRef(Number(f.city));
   useFrame(({ clock }, dt) => {
@@ -604,8 +603,9 @@ export function Maquette({
     shade.current.opacity = ease;
     shade.current.visible = ease > 0;
     ink.current.visible = ink.current.opacity > 0;
+    const time = reduced.matches ? 0 : clock.elapsedTime;
+    if (beamLight.current) beamLight.current.uniforms.time.value = time;
     if (sparks.current) {
-      const time = reduced.matches ? 0 : clock.elapsedTime;
       for (let i = 0; i < sparkCount; i++) {
         const u = (i * 0.618 + time * 0.124) % 1;
         const size = 0.024 * Math.sin(Math.PI * u);
@@ -641,7 +641,7 @@ export function Maquette({
       <group name="maquette">
         <group scale={f.baseScale}>
           <Projector model={model} active={active} />
-          <Lens frame={f} beam={beam} />
+          <Lens frame={f} beam={beam} light={beamLight} />
         </group>
         <group ref={air}>
           <mesh rotation={[-Math.PI / 2, 0, 0]}>

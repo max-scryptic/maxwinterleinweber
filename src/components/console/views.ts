@@ -78,7 +78,9 @@ export type Shot = {
 };
 
 export const roomWidth = 54;
-export const modelAt: Point = [21.48, floor, 20.4];
+// Leave the full turning circle in front of the grand, including the
+// diagonal of the expanded projection as it turns edge-on.
+export const modelAt: Point = [19.35, floor, 25.8];
 
 // Coordinates relative to the projector. The calendar tilts towards the
 // viewer while the skyline sits horizontally over the lens.
