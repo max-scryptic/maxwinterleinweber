@@ -387,10 +387,15 @@ function Hardware({
     wake();
   }, [layout, hover, studio, wake]);
 
-  // The room renders on demand. Only schedule idle frames where the
-  // monitor is visible, at a lower cadence in the wide shot.
+  // Only schedule idle frames in views with the bouncing logo or projector.
   const interval =
-    studio.view === "desk" ? 66 : studio.view === "room" ? 125 : 0;
+    studio.view === "desk"
+      ? 66
+      : studio.view === "activity"
+        ? 80
+        : ["room", "piano", "savings"].includes(studio.view)
+          ? 125
+          : 0;
   useEffect(() => {
     let timer: number | undefined;
     function resume() {

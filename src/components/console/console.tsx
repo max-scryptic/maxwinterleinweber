@@ -33,6 +33,7 @@ import {
   Navigation,
   Hotspots,
   ModelTarget,
+  FloorLampTarget,
   Details,
   type DeskSelection,
 } from "./navigation";
@@ -171,6 +172,7 @@ export function Console({
     setGlow(element.dataset.object ?? null);
   }
   const [light, setLight] = useState(true);
+  const [floorLight, setFloorLight] = useState(true);
   const touchedKey = useRef<number | null>(null);
   const [note, setNote] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -549,6 +551,7 @@ export function Console({
                   preview,
                   night,
                   light,
+                  floorLight,
                   playing,
                   note,
                   highlight: glow,
@@ -583,6 +586,17 @@ export function Console({
             }}
           />
         )}
+        {ready &&
+          arrived === view &&
+          (view === "room" || view === "piano" || view === "savings") && (
+            <FloorLampTarget
+              pose={shot(view, layout, shift, angle)}
+              layout={layout}
+              lit={floorLight}
+              toggle={() => setFloorLight((on) => !on)}
+              highlight={setGlow}
+            />
+          )}
         {ready && arrived === view && (view === "room" || view === "piano") && (
           <ModelTarget
             pose={shot(view, layout, shift, angle)}

@@ -176,7 +176,7 @@ function Seat() {
   );
 }
 
-function Decor() {
+function Decor({ floorLight }: { floorLight: boolean }) {
   return (
     <>
       <group position={[10.4, floor, -0.94]} scale={1.97}>
@@ -187,7 +187,7 @@ function Decor() {
         <Contact width={2.6} depth={2.6} />
         <Plant />
       </group>
-      <group position={floorLamp}>
+      <group name="floor-lamp" position={floorLamp}>
         <mesh position={[0, 0.13, 0]}>
           <cylinderGeometry args={[1.5, 1.65, 0.26, 22]} />
           <meshStandardMaterial color={black} />
@@ -195,16 +195,22 @@ function Decor() {
         <Block at={[0, 5.3, 0]} size={[0.18, 10.6, 0.18]} color={gold} />
         <mesh position={[0, 10.43, 0]}>
           <cylinderGeometry args={[1.68, 2.23, 3.28, 18]} />
-          <meshBasicMaterial color="#ffb765" />
+          <meshStandardMaterial
+            color="#b39b84"
+            emissive={floorLight ? "#ffa552" : "#000000"}
+          />
         </mesh>
         <mesh position={[0, 12.08, 0]}>
           <cylinderGeometry args={[1.69, 1.69, 0.05, 18]} />
-          <meshBasicMaterial color="#fff5b0" />
+          <meshStandardMaterial
+            color="#cab7a2"
+            emissive={floorLight ? "#fff3a4" : "#000000"}
+          />
         </mesh>
         <pointLight
           position={[0, 9.1, 0]}
           color="#ff983f"
-          intensity={98}
+          intensity={floorLight ? 98 : 0}
           distance={18}
         />
       </group>
@@ -283,7 +289,7 @@ export function Interior({
   return (
     <>
       <Floor />
-      <Decor />
+      <Decor floorLight={studio.floorLight} />
       <MusicStand layout={layout} view={studio.view} preview={studio.preview} />
 
       <Grand progress={assemblyProgress(studio.preview)} />

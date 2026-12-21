@@ -34,6 +34,7 @@ import {
   scorePoint,
   type Shot,
   maxAt,
+  floorLamp,
   modelAt,
   calendarFrame,
   television,
@@ -260,6 +261,79 @@ export function Hotspots({
         {...glow("poster")}
       />
     </div>
+  );
+}
+
+// Project the shade, stem and foot together so the space beside the stem
+// stays available for dragging the room or clicking the piano.
+export function FloorLampTarget({
+  pose,
+  layout,
+  lit,
+  toggle,
+  highlight,
+}: {
+  pose: Shot;
+  layout: Layout;
+  lit: boolean;
+  toggle: () => void;
+  highlight: (name: string | null) => void;
+}) {
+  const [dx, dy] = project(pose, floorLamp);
+  const x = layout.width / 2 + dx;
+  const radius = Math.max(20, 2.23 * pose.unit);
+  if (x + radius < 0 || x - radius > layout.width) return null;
+  const rise = pose.unit * Math.cos(pose.pitch);
+  const bottom =
+    layout.height / 2 + dy + 1.65 * pose.unit * Math.sin(pose.pitch);
+  const top =
+    layout.height / 2 +
+    dy -
+    12.1 * rise -
+    1.69 * pose.unit * Math.sin(pose.pitch);
+  const shade = 8.79 * rise;
+  const foot = (0.26 + 3.3 * Math.tan(pose.pitch)) * rise;
+  const stem = Math.max(10, 0.34 * pose.unit);
+  const side = [
+    [0.8 * radius, bottom - top],
+    [radius, shade],
+    [stem, shade],
+    [stem, foot],
+    [radius * 0.8, foot],
+    [radius * 0.8, 0],
+  ];
+  const outline = [
+    ...side,
+    ...side
+      .slice()
+      .reverse()
+      .map(([x, y]) => [-x, y]),
+  ]
+    .map(([x, y]) => radius + x + "px " + (bottom - top - y) + "px")
+    .join(",");
+  return (
+    <button
+      aria-label="Floor lamp"
+      aria-pressed={lit}
+      style={{
+        position: "absolute",
+        left: x - radius,
+        top,
+        width: radius * 2,
+        height: bottom - top,
+        clipPath: "polygon(" + outline + ")",
+        cursor: "pointer",
+      }}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== "touch" && !e.buttons) highlight("floor-lamp");
+      }}
+      onPointerLeave={() => highlight(null)}
+      onFocus={(e) => {
+        if (e.currentTarget.matches(":focus-visible")) highlight("floor-lamp");
+      }}
+      onBlur={() => highlight(null)}
+      onClick={toggle}
+    />
   );
 }
 

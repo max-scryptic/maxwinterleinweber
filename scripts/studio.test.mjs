@@ -12,7 +12,13 @@ import {
   rememberModel,
 } from "../src/lib/figure.ts";
 import { screensaver } from "../src/components/console/display.ts";
-import { arrangement, target } from "../src/components/console/placement.ts";
+import {
+  arrangement,
+  mixerSize,
+  speakerSize,
+  speakerYaw,
+  target,
+} from "../src/components/console/placement.ts";
 import {
   back,
   backView,
@@ -70,7 +76,26 @@ const screens = [
   [2560, 1080],
 ];
 
-test("the grand stands on the rug and clears the walls and desk", async () => {
+test("the mixer clears the speaker and shelf on both desk layouts", () => {
+  for (const [w, h] of screens) {
+    const { mixer, mixerScale, speaker, shelfX } = arrangement(w, h);
+    // Bound the mixer by its diagonal and measure from the speaker's local
+    // footprint, including the cones protruding up to one unit from centre.
+    const radius = (Math.hypot(mixerSize[0], mixerSize[2]) * mixerScale) / 2;
+    const dx = mixer[0] - speaker[0],
+      dz = mixer[2] - speaker[2];
+    const x = dx * Math.cos(speakerYaw) - dz * Math.sin(speakerYaw);
+    const z = dx * Math.sin(speakerYaw) + dz * Math.cos(speakerYaw);
+    const distance = Math.hypot(
+      Math.max(0, Math.abs(x) - speakerSize[0] / 2),
+      Math.max(0, Math.abs(z) - 1),
+    );
+    assert.ok(distance > radius + 0.08);
+    assert.ok(mixer[0] + radius < shelfX - 0.1);
+  }
+});
+
+test("the grand clears the walls, desk and full sweep of the hologram", async () => {
   const data = await readFile(
     new URL("../public/piano/grand.glb", import.meta.url),
   );
@@ -87,7 +112,11 @@ test("the grand stands on the rug and clears the walls and desk", async () => {
   assert.ok(bounds.min.z > back && bounds.max.x < right);
   assert.equal(modelAt[1], floor);
   for (const [w, h] of screens) {
-    const base = calendarFrame(arrangement(w, h));
+    const base = calendarFrame(arrangement(w, h), true);
+    // A sphere around the tallest corner covers every spin and grid tilt.
+    const radius = Math.hypot(base.width / 2, base.depth / 2, base.tallest);
+    assert.ok(modelAt[2] - radius > bounds.max.z + 0.3);
+    assert.ok(modelAt[0] + radius < right - 0.3);
     assert.ok(modelAt[0] + (base.baseWidth * base.baseScale) / 2 < right);
     assert.ok(modelAt[2] - 1.45 * base.baseScale > bounds.max.z);
     // Nearest corner projects beyond the 13.9 unit wide piano rug.
