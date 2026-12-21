@@ -21,16 +21,17 @@ import {
   Vector2,
   Vector3,
 } from "three";
-import { isScore, isScan, shot, between, type View } from "./views";
+import { isScore, isScan, maxAt, shot, between, type View } from "./views";
 import { monitorFragment, screensaver } from "./display";
 import { standbyGlass } from "./tv-art";
 import { sticker, projects } from "./projects";
 import { Block } from "./shapes";
+import { AudioRack } from "./audio-rack";
 import { Discs } from "./discs";
 import { Television } from "./television";
 import { Pixels } from "./pixels";
 import type { StudioState } from "./studio";
-import { Foreground } from "./interior";
+import { Character, Seat } from "./interior";
 import { Room } from "./room";
 import type { Layout } from "./placement";
 
@@ -191,60 +192,6 @@ function Monitor({
   );
 }
 
-// The CRT sits high enough for the glass to clear a loaded cartridge.
-function AudioRack({ playing, loaded }: { playing: boolean; loaded: boolean }) {
-  return (
-    <>
-      <Block
-        at={[0, 0.285, 0]}
-        size={[4.94, 0.57, 2.47]}
-        color="#232339"
-        radius={0.065}
-      />
-      <Block at={[0, 0.29, 1.24]} size={[4.76, 0.44, 0.06]} color="#423952" />
-      <group position={[-1.33, 0.32, 1.31]}>
-        <Block at={[0, 0, 0]} size={[2, 0.36, 0.09]} color="#14162c" />
-        <Block at={[0, 0, 0.05]} size={[1.83, 0.16, 0.02]} color="#080818" />
-        <mesh position={[0, 0.082, 0.067]}>
-          <boxGeometry args={[1.79, 0.037, 0.01]} />
-          <meshBasicMaterial color={loaded ? "#61ffb4" : "#89bcee"} />
-        </mesh>
-      </group>
-      {[0, 1, 2, 3].map((i) => (
-        <Block
-          key={i}
-          at={[1.15 + i * 0.33, 0.28, 1.33]}
-          size={[0.265, 0.215, 0.14]}
-          color={i === 1 ? "#ffad77" : "#e2dbcb"}
-        />
-      ))}
-      <Block
-        at={[0.22, 0.28, 1.28]}
-        size={[1.63, 0.34, 0.04]}
-        color="#11172c"
-      />
-      {[0, 1].map((row) => (
-        <group key={row} position={[-0.43, 0.2 + row * 0.16, 1.31]}>
-          {Array.from({ length: 8 }, (_, i) => (
-            <mesh key={i} position={[i * 0.18, 0, 0]}>
-              <boxGeometry args={[0.13, 0.085, 0.015]} />
-              <meshBasicMaterial
-                color={
-                  i < (playing ? 7 - row : 2 - row)
-                    ? i > 4
-                      ? "#ffa656"
-                      : "#8affc3"
-                    : "#2b454c"
-                }
-              />
-            </mesh>
-          ))}
-        </group>
-      ))}
-    </>
-  );
-}
-
 function Deck() {
   return (
     <>
@@ -354,6 +301,29 @@ const monitorScale = 1.05;
 const cartridgeSeated = 0.49;
 const { lerp } = MathUtils;
 
+// The visitor and seat share the desk fade in mouse mode. While walking,
+// only the visitor needs to clear the camera at other stations.
+function fade(group: Group | null, opacity: number, desk = 0) {
+  if (!group) return;
+  group.visible = opacity > 0;
+  group.traverse((mesh) => {
+    if (!(mesh instanceof Mesh)) return;
+    const material = mesh.material;
+    material.opacity =
+      opacity * lerp(1, material.side === DoubleSide ? 0.1 : 0.19, desk);
+    const faded = material.opacity < 1;
+    // Leave the transparent badge art and contact shadows alone.
+    if (
+      material instanceof MeshStandardMaterial &&
+      material.transparent !== faded
+    ) {
+      material.transparent = faded;
+      material.depthWrite = !faded;
+      material.needsUpdate = true;
+    }
+  });
+}
+
 function Hardware({
   layout,
   studio,
@@ -364,9 +334,18 @@ function Hardware({
   onRest,
   onArrival,
 }: Props) {
+  const wake = useThree((state) => state.invalidate);
   const initial = shot("room", layout);
-  const foreground = useRef<Group>(null);
+  const seat = useRef<Group>(null);
+  const actor = useRef<Group>(null);
+  const walker = studio.walker;
+  useEffect(() => walker?.onMove(wake), [walker, wake]);
   const journey = useRef({
+    walking: false,
+    visibility: 1,
+    startVisibility: 1,
+    turn: 0,
+    startTurn: 0,
     startDesk: 0,
     desk: 0,
     view: studio.view,
@@ -378,7 +357,7 @@ function Hardware({
   const carts = useRef<(Group | null)[]>([]);
   const deckScale = layout.compact ? 0.71 : 0.81;
   const progress = useRef(0);
-  const wake = useThree((state) => state.invalidate);
+
   const reduced = useMemo(
     () => window.matchMedia("(prefers-reduced-motion: reduce)"),
     [],
@@ -455,8 +434,21 @@ function Hardware({
     });
     const orbit = smooth(t, 0.4, 0.88);
     const trip = journey.current;
-    const goal = shot(studio.view, layout, studio.pan, studio.angle);
-    if (trip.view !== studio.view) {
+    const exploring = walker && studio.view === "room";
+    const portrait =
+      isScan(studio.view) || studio.view === "about" || studio.view === "badge";
+    if (walker && walker.step(dt)) invalidate();
+    const goal = exploring
+      ? walker.follow(layout)
+      : shot(studio.view, layout, studio.pan, studio.angle);
+    if (walker && portrait) {
+      goal.focus[0] += walker.x - maxAt[0];
+      goal.focus[2] += walker.z - maxAt[2];
+    }
+    if (trip.view !== studio.view || trip.walking !== !!walker) {
+      trip.walking = !!walker;
+      trip.startTurn = trip.turn;
+      trip.startVisibility = trip.visibility;
       trip.duration =
         ["window", "activity"].includes(studio.view) ||
         ["window", "activity"].includes(trip.view)
@@ -472,28 +464,38 @@ function Hardware({
     const travelling = trip.time < 1;
     trip.time = still ? 1 : Math.min(1, trip.time + dt / trip.duration);
     const ease = smooth(trip.time, 0, 1);
+    if (actor.current) {
+      trip.turn = lerp(trip.startTurn, Number(!!exploring), ease);
+      const yaw = walker
+        ? MathUtils.euclideanModulo(walker.yaw + 0.27 + Math.PI, 2 * Math.PI) -
+          Math.PI
+        : 0;
+      actor.current.rotation.y = yaw * trip.turn;
+      actor.current.position.set(
+        walker?.x ?? maxAt[0],
+        0,
+        walker?.z ?? maxAt[2],
+      );
+      const visibility = lerp(
+        trip.startVisibility,
+        Number(!walker || portrait || exploring),
+        ease,
+      );
+      if (visibility !== trip.visibility) {
+        fade(actor.current, visibility);
+        trip.visibility = visibility;
+      }
+    }
     // Blend with the camera, including when a move is reversed mid-flight.
-    const desk = lerp(trip.startDesk, Number(studio.view === "desk"), ease);
+    const desk = lerp(
+      trip.startDesk,
+      Number(studio.view === "desk" || studio.view === "player"),
+      ease,
+    );
     if (desk !== trip.desk || t !== prev) {
       trip.desk = desk;
-      foreground.current?.traverse((mesh) => {
-        if (!(mesh instanceof Mesh)) return;
-        const material = mesh.material;
-        // Fade the last traces of the chair out of the monitor close-up.
-        material.opacity =
-          (1 - zoom) * lerp(1, material.side === DoubleSide ? 0.1 : 0.19, desk);
-        // Leave the transparent badge art and contact shadows alone. Solid
-        // meshes must stop writing depth or the pixel pass inks their edges.
-        const faded = desk > 0;
-        if (
-          material instanceof MeshStandardMaterial &&
-          material.transparent !== faded
-        ) {
-          material.transparent = faded;
-          material.depthWrite = !faded;
-          material.needsUpdate = true;
-        }
-      });
+      fade(seat.current, 1 - zoom, desk);
+      if (!walker) fade(actor.current, 1 - zoom, desk);
     }
     trip.current = ease === 1 ? goal : between(trip.start, goal, ease);
     if (trip.time < 1) invalidate();
@@ -577,15 +579,17 @@ function Hardware({
         index={studio.channel}
         pressed={studio.pressed}
       />
-      <group ref={foreground}>
-        <Foreground studio={studio} layout={layout} />
+      <group ref={seat}>
+        <Seat />
+      </group>
+      <group ref={actor}>
+        <group position={[-maxAt[0], 0, -maxAt[2]]}>
+          <Character studio={studio} layout={layout} />
+        </group>
       </group>
       <Room layout={layout} studio={studio} />
       <group name="player" position={[layout.monitor[0], 0, layout.monitor[2]]}>
-        <AudioRack
-          playing={studio.playing}
-          loaded={studio.readyTrack !== null}
-        />
+        <AudioRack studio={studio} />
       </group>
       <group name="desk" position={layout.monitor} scale={monitorScale}>
         <Monitor progress={progress} reduced={reduced} />
@@ -640,6 +644,7 @@ export default function Scene(props: Props) {
             isScore(props.studio.view) ||
             [
               "about",
+              "player",
               "badge",
               "videos",
               "piano",

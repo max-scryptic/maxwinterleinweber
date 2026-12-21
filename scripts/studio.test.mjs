@@ -11,6 +11,7 @@ import {
   roomModel,
   rememberModel,
 } from "../src/lib/figure.ts";
+import { Walker, stops } from "../src/components/console/walking.ts";
 import { screensaver } from "../src/components/console/display.ts";
 import {
   arrangement,
@@ -48,6 +49,9 @@ import {
   studioWindow,
   television,
   tvGlass,
+  transports,
+  cdPanel,
+  walkSpace,
   tvKeys,
   tvKeyY,
   tvKeyHeight,
@@ -143,6 +147,7 @@ for (const [w, h] of screens) {
     for (const view of [
       "room",
       "desk",
+      "player",
       "about",
       "badge",
       "torso",
@@ -521,5 +526,86 @@ test("the idle Scryptic mark bounces inside the CRT and changes colour at each e
     assert.equal(screensaver(time)[axis], edge);
     assert.equal(before[axis], after[axis]);
     assert.notEqual(before.color, after.color);
+  }
+});
+
+test("walking reaches every station, slides along furniture and stops on release", () => {
+  const seen = new Set();
+  for (const [dx, dy] of [
+    [0, -1],
+    [-1, 0],
+    [1, 0],
+  ]) {
+    const walker = new Walker(walkSpace);
+    seen.add(walker.nearby());
+    const unsubscribe = walker.onStopChange((stop) => {
+      if (stop) seen.add(stop);
+    });
+    function walk(x, y) {
+      walker.move(x, y);
+      for (let frame = 0; frame < 465; frame++) {
+        walker.step(1 / 60);
+        assert.ok(walker.clearFloor(walker.x, walker.z));
+      }
+    }
+    walk(dx, dy);
+    if (dx === 1) walk(0, -1);
+    const { x, z } = walker;
+    walk(0, 0);
+    assert.equal(walker.stride, 0);
+    assert.deepEqual([walker.x, walker.z], [x, z]);
+    unsubscribe();
+  }
+  assert.deepEqual(seen, new Set(Object.keys(stops)));
+});
+
+test("walking speed is independent of direction and a long frame cannot skip furniture", () => {
+  for (const [dx, dy] of [
+    [0, 1],
+    [1, 0],
+    [1, 1],
+  ]) {
+    const walker = new Walker(walkSpace);
+    const { x, z } = walker;
+    walker.move(dx, dy);
+    walker.step(5);
+    assert.ok(Math.abs(Math.hypot(walker.x - x, walker.z - z) - 0.75) < 0.001);
+    for (const [px, , pz] of [
+      television.at,
+      modelAt,
+      grandAt,
+      floorLamp,
+      [0, 0, 2],
+      [-0.6, 0, 11.4],
+    ]) {
+      assert.equal(walker.clearFloor(px, pz), false);
+    }
+    for (const [width, height] of screens) {
+      const pose = walker.follow(arrangement(width, height));
+      for (const y of [floor, floor + 1.8 * metre]) {
+        const [sx, sy] = project(pose, [walker.x, y, walker.z]);
+        assert.ok(Math.abs(sx) < width / 2 && Math.abs(sy) < height / 2 - 60);
+      }
+    }
+  }
+});
+
+test("CD controls are separate, reachable and centred on the physical buttons", () => {
+  assert.equal(backView("player", false), "desk");
+  for (const [width, height] of screens) {
+    const layout = arrangement(width, height);
+    const pose = shot("player", layout);
+    let previous = -width / 2;
+    for (const { x } of transports) {
+      const [sx, sy] = project(pose, [
+        layout.monitor[0] + x,
+        cdPanel.y,
+        layout.monitor[2] + cdPanel.z,
+      ]);
+      assert.ok(sx - previous >= 0.41 * pose.unit);
+      assert.ok(sx + 0.205 * pose.unit < width / 2);
+      assert.ok(Math.abs(sy) < 0.001);
+      previous = sx;
+    }
   }
 });

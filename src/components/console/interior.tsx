@@ -1,10 +1,17 @@
-import { useDeferredValue, useEffect, useMemo, useLayoutEffect } from "react";
+import {
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { useGLTF } from "@react-three/drei";
-import { useThree } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { Box3, Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
 import { HEIGHT, roomModel, versionOf } from "@/lib/figure";
 import { assemblyProgress } from "@/lib/piano-goal";
 import type { Layout } from "./placement";
+import { rigScan } from "./stride";
 import { NameBadge } from "./name-badge";
 import { MusicStand } from "./music-stand";
 import { assembly } from "../piano/assembly";
@@ -37,7 +44,8 @@ function Max({ studio }: { studio: StudioState }) {
   const { onScanReady } = studio;
   useEffect(() => onScanReady(id), [id, onScanReady]);
   const { scene } = useGLTF(scan.url);
-  const model = useMemo(() => {
+  const rigged = !!studio.walker;
+  const { model, rig } = useMemo(() => {
     const copy = scene.clone();
     const bounds = new Box3().setFromObject(copy, true);
     const center = bounds.getCenter(new Vector3());
@@ -53,8 +61,14 @@ function Max({ studio }: { studio: StudioState }) {
         mesh.material = mesh.material.clone();
       }
     });
-    return copy;
-  }, [scene]);
+    const mesh = copy.getObjectByProperty("isMesh", true);
+    const rig = rigged && mesh instanceof Mesh ? rigScan(mesh, scan.yaw) : null;
+    return { model: copy, rig };
+  }, [scene, rigged, scan.yaw]);
+  useFrame(() => {
+    if (studio.walker) rig?.pose(studio.walker);
+  });
+  useEffect(() => () => rig?.dispose(), [rig]);
   useEffect(
     () => () =>
       model.traverse((mesh) => {
@@ -126,7 +140,7 @@ function Grand({ progress }: { progress: number }) {
   );
 }
 
-function Seat() {
+export function Seat() {
   return (
     <group position={[-0.6, floor, 11.4]} rotation={[0, 0.38, 0]}>
       <Contact width={7} depth={6} />
@@ -297,25 +311,35 @@ export function Interior({
   );
 }
 
-export function Foreground({
+export function Character({
   studio,
   layout,
 }: {
   studio: StudioState;
   layout: Layout;
 }) {
+  const body = useRef<Group>(null);
+  useFrame(() => {
+    if (!body.current) return;
+    // Lower the hips as the feet separate to keep the stance foot planted.
+    const walk = studio.walker;
+    const swing = walk ? Math.sin(walk.phase) * walk.stride : 0;
+    body.current.position.y =
+      -metre * HEIGHT * 0.445 * (1 - Math.cos(swing * 0.36));
+  });
   return (
     <>
-      <Max studio={studio} />
-      <NameBadge
-        layout={layout}
-        open={studio.view === "badge" || isScan(studio.view)}
-        inspecting={isScan(studio.view)}
-      />
+      <group ref={body}>
+        <Max studio={studio} />
+        <NameBadge
+          layout={layout}
+          open={studio.view === "badge" || isScan(studio.view)}
+          inspecting={isScan(studio.view)}
+        />
+      </group>
       <group position={maxAt}>
         <Contact width={6.4} depth={4.5} />
       </group>
-      <Seat />
     </>
   );
 }
