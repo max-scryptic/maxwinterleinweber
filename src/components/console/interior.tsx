@@ -90,9 +90,9 @@ function Max({
       }
     });
     const mesh = copy.getObjectByProperty("isMesh", true);
-    const rig = rigged && mesh instanceof Mesh ? rigScan(mesh, scan.yaw) : null;
+    const rig = rigged && mesh instanceof Mesh ? rigScan(mesh, scan) : null;
     return { model: copy, rig };
-  }, [scene, rigged, scan.yaw]);
+  }, [scene, rigged, scan]);
   useFrame(() => {
     const walk = studio.walker;
     if (!body.current) return;
