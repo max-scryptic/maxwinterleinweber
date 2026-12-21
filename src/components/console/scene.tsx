@@ -376,15 +376,17 @@ function Hardware({
     wake();
   }, [layout, hover, studio, wake]);
 
-  // Only schedule idle frames in views with the bouncing logo or projector.
+  // Meter refresh only matters in views where the desk is visible.
   const interval =
-    studio.view === "desk"
-      ? 66
-      : studio.view === "activity"
-        ? 80
-        : ["room", "piano", "savings"].includes(studio.view)
-          ? 125
-          : 0;
+    studio.playing && ["desk", "room", "player"].includes(studio.view)
+      ? 40
+      : studio.view === "desk"
+        ? 66
+        : studio.view === "activity"
+          ? 80
+          : ["room", "piano", "savings"].includes(studio.view)
+            ? 125
+            : 0;
   useEffect(() => {
     let timer: number | undefined;
     function resume() {
