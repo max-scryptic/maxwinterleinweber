@@ -11,7 +11,9 @@ import {
   roomModel,
   rememberModel,
 } from "../src/lib/figure.ts";
-import { Walker, stops } from "../src/components/console/walking.ts";
+import { gait } from "../src/components/console/stride.ts";
+import { pianoTone } from "../src/components/console/piano-tone.ts";
+import { Walker, stops, chair } from "../src/components/console/walking.ts";
 import { screensaver } from "../src/components/console/display.ts";
 import {
   arrangement,
@@ -608,4 +610,96 @@ test("CD controls are separate, reachable and centred on the physical buttons", 
       previous = sx;
     }
   }
+});
+
+test("all 13 MIDI keys produce audible mono PCM at the corresponding pitch", async () => {
+  for (let i = 0; i < 13; i++) {
+    const note = pianoTone(i);
+    const wav = new DataView(await note.arrayBuffer());
+    assert.equal(note.type, "audio/wav");
+    assert.equal(wav.getUint32(0), 0x52494646);
+    assert.equal(wav.getUint32(4, true), wav.byteLength - 8);
+    assert.equal(wav.getUint16(22, true), 1);
+    assert.equal(wav.getUint16(34, true), 16);
+    assert.equal(wav.getUint32(40, true), wav.byteLength - 44);
+    const rate = wav.getUint32(24, true);
+    let crossings = 0,
+      energy = 0,
+      prev = 0;
+    for (let sample = 0; sample < rate; sample++) {
+      const value = wav.getInt16(44 + sample * 2, true);
+      if (prev <= 0 && value > 0) crossings++;
+      energy += (value / 32768) ** 2;
+      prev = value;
+    }
+    assert.ok(Math.sqrt(energy / rate) > 0.1);
+    assert.ok(Math.abs(crossings - 440 * 2 ** ((i - 9) / 12)) < 1);
+  }
+});
+
+test("the support foot stays planted along the direction of travel", () => {
+  for (let i = 0; i <= 120; i++) {
+    const phase = (i / 120) * Math.PI;
+    const frame = gait(phase, 1, 0);
+    const leg = frame.legs[1];
+    const hip = frame.lean + leg.hip;
+    const lower = hip + leg.knee + Math.atan2(0.025, 0.21);
+    const ankleY =
+      6.3 -
+      frame.drop -
+      2.961 * Math.cos(hip) -
+      Math.hypot(0.21, 0.025) * 12.6 * Math.cos(lower);
+    const ankleZ =
+      (i / 120) * 4.5 -
+      2.961 * Math.sin(hip) -
+      Math.hypot(0.21, 0.025) * 12.6 * Math.sin(lower);
+    assert.ok(Math.abs(ankleY - 0.693) < 0.01);
+    assert.ok(Math.abs(ankleZ - 1.935) < 0.01);
+    assert.ok(Math.abs(hip + leg.knee + leg.ankle) < 0.001);
+  }
+});
+
+test("character walks around furniture, sits, swivels and stands up on departure", () => {
+  const w = new Walker(walkSpace);
+  function visit(view, from) {
+    w.approach(view, from);
+    for (let frame = 0; w.approaching && frame < 720; frame++) {
+      w.step(1 / 60);
+      if (!w.sitting) assert.ok(w.clearFloor(w.x, w.z), view);
+    }
+    assert.equal(w.approaching, false);
+    assert.equal(w.nearby(), view);
+  }
+  visit("window", "room");
+  visit("piano", "window");
+  visit("activity", "piano");
+  visit("desk", "activity");
+  assert.deepEqual([w.x, w.z, w.seated], [chair.x, chair.z, 1]);
+  assert.ok(Math.abs(w.chairYaw) < 0.001);
+  assert.ok(Math.cos(w.yaw) < -0.999);
+  w.approach("player", "desk");
+  assert.equal(w.seated, 1);
+  visit("videos", "player");
+  assert.equal(w.seated, 0);
+  assert.equal(w.chairYaw, chair.yaw);
+  w.approach("desk", "videos");
+  w.step(0, true);
+  assert.equal(w.seated, 1);
+  w.approach("room", "desk");
+  assert.equal(w.stand(2), false);
+  assert.ok(w.clearFloor(w.x, w.z));
+});
+
+test("a cancelled approach stops before seating and can be retried", () => {
+  const w = new Walker(walkSpace);
+  w.approach("desk", "room");
+  w.step(1 / 60);
+  w.approach("room", "desk");
+  const point = [w.x, w.z];
+  for (let i = 0; i < 30; i++) w.step(1 / 60);
+  assert.deepEqual([w.x, w.z], point);
+  assert.equal(w.sitting, false);
+  w.approach("desk", "room");
+  for (let i = 0; i < 240; i++) w.step(1 / 60);
+  assert.equal(w.seated, 1);
 });

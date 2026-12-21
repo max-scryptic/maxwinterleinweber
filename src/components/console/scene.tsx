@@ -342,6 +342,7 @@ function Hardware({
   useEffect(() => walker?.onMove(wake), [walker, wake]);
   const journey = useRef({
     walking: false,
+    pendingArrival: false,
     visibility: 1,
     startVisibility: 1,
     turn: 0,
@@ -437,15 +438,9 @@ function Hardware({
     const exploring = walker && studio.view === "room";
     const portrait =
       isScan(studio.view) || studio.view === "about" || studio.view === "badge";
-    if (walker && walker.step(dt)) invalidate();
-    const goal = exploring
-      ? walker.follow(layout)
-      : shot(studio.view, layout, studio.pan, studio.angle);
-    if (walker && portrait) {
-      goal.focus[0] += walker.x - maxAt[0];
-      goal.focus[2] += walker.z - maxAt[2];
-    }
     if (trip.view !== studio.view || trip.walking !== !!walker) {
+      if (trip.view !== studio.view) walker?.approach(studio.view, trip.view);
+      trip.pendingArrival = true;
       trip.walking = !!walker;
       trip.startTurn = trip.turn;
       trip.startVisibility = trip.visibility;
@@ -461,11 +456,33 @@ function Hardware({
       trip.start = trip.current;
       trip.time = 0;
     }
-    const travelling = trip.time < 1;
-    trip.time = still ? 1 : Math.min(1, trip.time + dt / trip.duration);
+    const atDesk = studio.view === "desk" || studio.view === "player";
+    if (walker?.step(dt, still)) invalidate();
+    if (walker?.approaching) {
+      // Follow the walk and swivel first. Start the close-up from the last
+      // approach frame so it can also be reversed partway through.
+      const mix = Math.min(1, dt * 10);
+      trip.start = between(trip.current, walker.follow(layout), mix);
+      trip.startTurn = lerp(trip.startTurn, 1, mix);
+      trip.startVisibility = lerp(trip.startVisibility, 1, mix);
+      trip.startDesk = lerp(trip.startDesk, 0, mix);
+    } else trip.time = still ? 1 : Math.min(1, trip.time + dt / trip.duration);
+    const standingUp =
+      exploring &&
+      trip.time === 1 &&
+      walker.sitting &&
+      walker.stand(still ? 2 : dt);
+    const goal = exploring
+      ? walker.follow(layout)
+      : shot(studio.view, layout, studio.pan, studio.angle);
+    if (walker && portrait) {
+      goal.focus[0] += walker.x - maxAt[0];
+      goal.focus[2] += walker.z - maxAt[2];
+    }
     const ease = smooth(trip.time, 0, 1);
+    const desk = lerp(trip.startDesk, Number(atDesk), ease);
     if (actor.current) {
-      trip.turn = lerp(trip.startTurn, Number(!!exploring), ease);
+      trip.turn = lerp(trip.startTurn, Number(!!walker && !portrait), ease);
       const yaw = walker
         ? MathUtils.euclideanModulo(walker.yaw + 0.27 + Math.PI, 2 * Math.PI) -
           Math.PI
@@ -478,28 +495,24 @@ function Hardware({
       );
       const visibility = lerp(
         trip.startVisibility,
-        Number(!walker || portrait || exploring),
+        Number(!walker || portrait || exploring || atDesk),
         ease,
       );
-      if (visibility !== trip.visibility) {
-        fade(actor.current, visibility);
+      if (visibility !== trip.visibility || desk !== trip.desk || t !== prev) {
+        fade(actor.current, visibility * (1 - zoom), desk);
         trip.visibility = visibility;
       }
     }
-    // Blend with the camera, including when a move is reversed mid-flight.
-    const desk = lerp(
-      trip.startDesk,
-      Number(studio.view === "desk" || studio.view === "player"),
-      ease,
-    );
     if (desk !== trip.desk || t !== prev) {
       trip.desk = desk;
       fade(seat.current, 1 - zoom, desk);
-      if (!walker) fade(actor.current, 1 - zoom, desk);
     }
     trip.current = ease === 1 ? goal : between(trip.start, goal, ease);
-    if (trip.time < 1) invalidate();
-    else if (travelling) onArrival(studio.view);
+    if (trip.time < 1 || standingUp) invalidate();
+    else if (trip.pendingArrival) {
+      trip.pendingArrival = false;
+      onArrival(studio.view);
+    }
     const pose = trip.current;
     const look = new Vector3(...pose.focus);
     look.lerp(
@@ -580,7 +593,7 @@ function Hardware({
         pressed={studio.pressed}
       />
       <group ref={seat}>
-        <Seat />
+        <Seat walker={walker} />
       </group>
       <group ref={actor}>
         <group position={[-maxAt[0], 0, -maxAt[2]]}>

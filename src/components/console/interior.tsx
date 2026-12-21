@@ -11,7 +11,8 @@ import { Box3, Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
 import { HEIGHT, roomModel, versionOf } from "@/lib/figure";
 import { assemblyProgress } from "@/lib/piano-goal";
 import type { Layout } from "./placement";
-import { rigScan } from "./stride";
+import { chair, type Walker } from "./walking";
+import { rigScan, gait } from "./stride";
 import { NameBadge } from "./name-badge";
 import { MusicStand } from "./music-stand";
 import { assembly } from "../piano/assembly";
@@ -37,7 +38,13 @@ useGLTF.setDecoderPath("/draco/");
 useGLTF.preload(versionOf(roomModel()).url);
 useGLTF.preload("/piano/grand.glb");
 
-function Max({ studio }: { studio: StudioState }) {
+function Max({
+  studio,
+  body,
+}: {
+  studio: StudioState;
+  body: React.RefObject<Group | null>;
+}) {
   // Keep the current model on its mark while the next capture loads.
   const id = useDeferredValue(studio.scan);
   const scan = versionOf(id);
@@ -66,7 +73,13 @@ function Max({ studio }: { studio: StudioState }) {
     return { model: copy, rig };
   }, [scene, rigged, scan.yaw]);
   useFrame(() => {
-    if (studio.walker) rig?.pose(studio.walker);
+    const walk = studio.walker;
+    if (!body.current) return;
+    const frame = walk && gait(walk.phase, walk.stride, walk.seated);
+    const { drop, lean, sway } = frame ?? { drop: 0, lean: 0, sway: 0 };
+    if (frame) rig?.pose(frame);
+    body.current.rotation.set(lean, 0, 0);
+    body.current.position.set(sway, -drop, 0);
   });
   useEffect(() => () => rig?.dispose(), [rig]);
   useEffect(
@@ -140,9 +153,14 @@ function Grand({ progress }: { progress: number }) {
   );
 }
 
-export function Seat() {
+export function Seat({ walker }: { walker: Walker | null }) {
+  const swivel = useRef<Group>(null);
+  useFrame(() => {
+    if (swivel.current)
+      swivel.current.rotation.y = walker?.chairYaw ?? chair.yaw;
+  });
   return (
-    <group position={[-0.6, floor, 11.4]} rotation={[0, 0.38, 0]}>
+    <group position={[chair.x, floor, chair.z]}>
       <Contact width={7} depth={6} />
       {[0, 1, 2, 3, 4].map((i) => (
         <group key={i} rotation={[0, i * 1.25664, 0]}>
@@ -153,39 +171,41 @@ export function Seat() {
           </mesh>
         </group>
       ))}
-      <Block at={[0, 1.78, 0]} size={[0.51, 3.1, 0.51]} color="#3e364c" />
-      <Block
-        at={[0, 3.16, 0]}
-        size={[3.94, 0.76, 3.68]}
-        color="#373147"
-        radius={0.32}
-      />
-      <Block at={[0, 4.73, 1.72]} size={[0.66, 3.1, 0.22]} color={black} />
-      <group rotation={[0.12, 0, 0]} position={[0, 5.81, 1.63]}>
+      <group ref={swivel}>
+        <Block at={[0, 1.78, 0]} size={[0.51, 3.1, 0.51]} color="#3e364c" />
         <Block
-          at={[0, 0, 0]}
-          size={[3.85, 3.79, 0.68]}
-          color="#2f2c46"
-          radius={0.3}
+          at={[0, 3.16, 0]}
+          size={[3.94, 0.76, 3.68]}
+          color="#373147"
+          radius={0.32}
         />
-        <Block
-          at={[0, 0, 0.34]}
-          size={[3.41, 3.4, 0.055]}
-          color="#47374c"
-          radius={0.035}
-        />
-      </group>
-      {[-1.91, 1.91].map((x) => (
-        <group key={x}>
-          <Block at={[x, 3.82, 0]} size={[0.19, 1.6, 0.29]} color={black} />
+        <Block at={[0, 4.73, 1.72]} size={[0.66, 3.1, 0.22]} color={black} />
+        <group rotation={[0.12, 0, 0]} position={[0, 5.81, 1.63]}>
           <Block
-            at={[x, 4.58, 0]}
-            size={[0.44, 0.23, 2.19]}
-            radius={0.08}
-            color={black}
+            at={[0, 0, 0]}
+            size={[3.85, 3.79, 0.68]}
+            color="#2f2c46"
+            radius={0.3}
+          />
+          <Block
+            at={[0, 0, 0.34]}
+            size={[3.41, 3.4, 0.055]}
+            color="#47374c"
+            radius={0.035}
           />
         </group>
-      ))}
+        {[-1.91, 1.91].map((x) => (
+          <group key={x}>
+            <Block at={[x, 3.82, 0]} size={[0.19, 1.6, 0.29]} color={black} />
+            <Block
+              at={[x, 4.58, 0]}
+              size={[0.44, 0.23, 2.19]}
+              radius={0.08}
+              color={black}
+            />
+          </group>
+        ))}
+      </group>
     </group>
   );
 }
@@ -319,23 +339,22 @@ export function Character({
   layout: Layout;
 }) {
   const body = useRef<Group>(null);
-  useFrame(() => {
-    if (!body.current) return;
-    // Lower the hips as the feet separate to keep the stance foot planted.
-    const walk = studio.walker;
-    const swing = walk ? Math.sin(walk.phase) * walk.stride : 0;
-    body.current.position.y =
-      -metre * HEIGHT * 0.445 * (1 - Math.cos(swing * 0.36));
-  });
+  const hip = floor + (metre * HEIGHT) / 2;
   return (
     <>
-      <group ref={body}>
-        <Max studio={studio} />
-        <NameBadge
-          layout={layout}
-          open={studio.view === "badge" || isScan(studio.view)}
-          inspecting={isScan(studio.view)}
-        />
+      <group position={[maxAt[0], hip, maxAt[2]]} rotation={[0, -0.27, 0]}>
+        <group ref={body}>
+          <group rotation={[0, 0.27, 0]}>
+            <group position={[-maxAt[0], -hip, -maxAt[2]]}>
+              <Max studio={studio} body={body} />
+              <NameBadge
+                layout={layout}
+                open={studio.view === "badge" || isScan(studio.view)}
+                inspecting={isScan(studio.view)}
+              />
+            </group>
+          </group>
+        </group>
       </group>
       <group position={maxAt}>
         <Contact width={6.4} depth={4.5} />

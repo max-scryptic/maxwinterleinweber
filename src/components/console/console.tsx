@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { ControlMode, WalkControls } from "./walk-controls";
 import { Walker, type Stop } from "./walking";
+import { Keyboard } from "./keyboard";
 import Scene from "./scene";
 import { modelView } from "./model-layout";
 import { ModelControls } from "./model-controls";
@@ -52,14 +53,7 @@ import {
   type View,
 } from "./views";
 import { currentTheme, watchTheme } from "@/lib/theme";
-import {
-  arrangement,
-  cartTarget,
-  target,
-  keyTarget,
-  pianoKeys,
-  discPosition,
-} from "./placement";
+import { arrangement, cartTarget, target, discPosition } from "./placement";
 import styles from "./console.module.css";
 
 type Stage = "idle" | "loading" | "playing" | "dissolving" | "ejecting";
@@ -160,7 +154,7 @@ export function Console({
   const [pressed, setPressed] = useState<string | null>(null);
   const [view, setView] = useState<View>("room");
   const pending = useRef<DeskSelection | null>(null);
-  const [arrived, setArrived] = useState<View>("room");
+  const [arrived, setArrived] = useState<View | null>("room");
   const atModel = view === "activity" && arrived === view;
   const [city, setCity] = useState(true);
   const [selection, setSelection] = useState<string | null>(null);
@@ -190,7 +184,6 @@ export function Console({
     setGlow(null);
     go("player");
   }
-  const release = useRef<number | undefined>(undefined);
 
   const [index, select] = useState(0);
   const [sound, setSound] = useState(true);
@@ -230,7 +223,6 @@ export function Console({
       active = false;
       media.pause();
       observer.disconnect();
-      window.clearTimeout(release.current);
       void audio.current?.close();
       audio.current = null;
     };
@@ -296,26 +288,6 @@ export function Console({
     return ctx;
   }
 
-  function playKey(i: number) {
-    window.clearTimeout(release.current);
-    setNote(i);
-    release.current = window.setTimeout(() => setNote(null), 350);
-    const ctx = sound && soundContext();
-    if (!ctx) return;
-    const osc = ctx.createOscillator(),
-      gain = ctx.createGain();
-    const now = ctx.currentTime;
-    osc.type = "triangle";
-    osc.frequency.value = 440 * Math.pow(2, (i - 9) / 12);
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(0.38, now + 0.009);
-    gain.gain.exponentialRampToValueAtTime(0.16, now + 0.28);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.45);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 1.45);
-  }
-
   function click(loading: boolean) {
     const ctx = sound && soundContext();
     if (!ctx) return;
@@ -364,9 +336,10 @@ export function Console({
         setCity(true);
         setSelection(null);
       }
+      if (next !== view && walker) setArrived(null);
       setView(next);
     },
-    [busy, view],
+    [busy, view, walker],
   );
   // Keep the camera and the live picture in place until the CRT has cooled.
   const go = useCallback(
@@ -743,6 +716,18 @@ export function Console({
           onPause={() => setPlaying(false)}
           onEnded={() => music(1)}
         />
+        {ready &&
+          !busy &&
+          arrived === view &&
+          (atDesk || (!walker && view === "room")) && (
+            <Keyboard
+              layout={layout}
+              pose={shot(view, layout, shift)}
+              sound={sound}
+              press={setNote}
+              highlight={setGlow}
+            />
+          )}
         {atDesk && ready && !busy && (
           <>
             <section
@@ -818,33 +803,6 @@ export function Console({
                   )}
                 />
               )}
-              {pianoKeys.map(({ name }, i) => (
-                <button
-                  key={name}
-                  data-object={`key-${i}`}
-                  aria-label={"Play " + name}
-                  data-note={i}
-                  onPointerDown={(event) => {
-                    if (event.button !== 0) return;
-                    // Touch browsers can retarget a tap to a nearby raised
-                    // key. Hit-test the original point before the click snaps.
-                    const hit = document.elementFromPoint(
-                      event.clientX,
-                      event.clientY,
-                    );
-                    const pitch = hit?.getAttribute("data-note");
-                    playKey(pitch == null ? i : Number(pitch));
-                  }}
-                  onClick={(event) => {
-                    // Keyboard activation has no pointerdown. Some mobile
-                    // browsers only unlock the context on touch release.
-                    if (event.detail === 0) playKey(i);
-                    else if (sound && audio.current?.state !== "running")
-                      soundContext();
-                  }}
-                  style={keyTarget(layout, i)}
-                />
-              ))}
             </section>
             {failed && (
               <output className={styles.status}>Audio unavailable</output>
@@ -883,7 +841,7 @@ export function Console({
         />
       )}
       {ready &&
-        (arrived === view || (isScan(arrived) && isScan(view))) &&
+        (arrived === view || (arrived && isScan(arrived) && isScan(view))) &&
         !busy && (
           <Details
             go={go}
