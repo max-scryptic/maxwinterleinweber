@@ -12,7 +12,7 @@ import { HEIGHT, roomModel, versionOf } from "@/lib/figure";
 import { assemblyProgress } from "@/lib/piano-goal";
 import type { Layout } from "./placement";
 import { chair, type Walker } from "./walking";
-import { rigScan, gait } from "./stride";
+import { Attention, rigScan, gait } from "./stride";
 import { NameBadge } from "./name-badge";
 import { MusicStand } from "./music-stand";
 import { assembly } from "../piano/assembly";
@@ -51,7 +51,11 @@ function Max({
   const { onScanReady } = studio;
   useEffect(() => onScanReady(id), [id, onScanReady]);
   const { scene } = useGLTF(scan.url);
-  const rigged = !!studio.walker;
+  const attention = useMemo(() => new Attention(), []);
+  const reduced = useMemo(
+    () => window.matchMedia("(prefers-reduced-motion: reduce)"),
+    [],
+  );
   const { model, rig } = useMemo(() => {
     const copy = scene.clone();
     const bounds = new Box3().setFromObject(copy, true);
@@ -90,25 +94,32 @@ function Max({
       }
     });
     const mesh = copy.getObjectByProperty("isMesh", true);
-    const rig = rigged && mesh instanceof Mesh ? rigScan(mesh, scan) : null;
+    const rig = mesh instanceof Mesh ? rigScan(mesh, scan) : null;
     return { model: copy, rig };
-  }, [scene, rigged, scan]);
-  useFrame(() => {
+  }, [scene, scan]);
+  useFrame((_, delta) => {
     const walk = studio.walker;
     if (!body.current) return;
-    const frame =
-      walk &&
-      gait(
-        walk.phase,
-        walk.stride,
-        walk.seated,
-        walk.crossLegged,
-        walk.playingPiano,
-      );
-    const { drop, lean, sway } = frame ?? { drop: 0, lean: 0, sway: 0 };
-    if (frame) rig?.pose(frame);
-    body.current.rotation.set(lean, frame?.twist ?? 0, 0, "YXZ");
-    body.current.position.set(sway, -drop, 0);
+    const idle =
+      studio.view === "room" &&
+      !walk?.stride &&
+      !walk?.sitting &&
+      !walk?.approaching;
+    attention.update(delta, idle, walk?.glance(), reduced.matches);
+    const frame = gait(
+      walk?.phase ?? 0,
+      walk?.stride ?? 0,
+      walk?.seated ?? 0,
+      walk?.crossLegged,
+      walk?.playingPiano,
+    );
+    rig?.pose(frame, attention);
+    body.current.rotation.set(frame.lean, frame.twist, 0, "YXZ");
+    body.current.position.set(
+      frame.sway + attention.shift,
+      -frame.drop + attention.breath,
+      -frame.back,
+    );
   });
   useEffect(() => () => rig?.dispose(), [rig]);
   useEffect(

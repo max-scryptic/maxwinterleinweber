@@ -344,3 +344,9 @@ a bounding box:
 The walk uses [CMU subject 02, trial 01](https://github.com/AtelierCircle/CMU-MoCap-01-09/blob/master/02/02_01.bvh), converted to BVH by Bruce Hahne (cgspeed). The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 
 Download the raw BVH and run `node scripts/walk-cycle.mjs path/to/02_01.bvh` to rebuild the joint samples. The site uses those samples locally. See the [conversion notes and usage terms](https://github.com/AtelierCircle/CMU-MoCap-01-09/blob/master/CGSPEED.md) and [mirror license](./walk-license.txt).
+
+### Sitting by the TV
+
+The floor transition uses [CMU subject 114, trial 16, Sit down and stretch](https://github.com/adventuring/mocap/blob/master/CMU/114.Pregnant-Woman/114_16.Sit-down-and-stretch.bvh), converted by Bruce Hahne. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. See the [usage terms](https://github.com/adventuring/mocap/blob/master/CMU/LICENSE-CMU-Mocap.txt).
+
+Run `node scripts/floor-sit.mjs path/to/114_16.bvh` to regenerate the samples. The studio uses the descent, torso and reach from the capture, solves each leg for the crossed ankle pose, and reverses the movement to stand up.

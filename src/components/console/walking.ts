@@ -1,4 +1,4 @@
-import type { Layout } from "./placement";
+import type { Layout, Point } from "./placement";
 import type { Shot, View, walkSpace } from "./views";
 
 export const stops = {
@@ -12,9 +12,10 @@ export const stops = {
 export type Stop = keyof typeof stops;
 
 type Point2 = [number, number];
-type Arrival = { at: Point2; yaw: number; duration?: number };
+type Arrival = { stop: Stop; at: Point2; yaw: number; duration?: number };
 export const chair = { x: -0.6, z: 11.4, yaw: 0.38 };
 const deskStop: Arrival = {
+  stop: "desk",
   at: [chair.x - 4.45, chair.z],
   yaw: -Math.PI / 2,
   duration: 1.85,
@@ -29,11 +30,62 @@ function ease(value: number) {
   return t * t * (3 - 2 * t);
 }
 
-function interval(a: number, b: number, lo: number, hi: number) {
-  if (a === b) return a > lo && a < hi ? [0, 1] : [1, 0];
-  const start = (lo - a) / (b - a),
-    end = (hi - a) / (b - a);
-  return a < b ? [start, end] : [end, start];
+// Convex floor outlines in winding order, including shoulder clearance.
+// A segment is blocked only if some part lies strictly inside every edge.
+// This also lets the route planner use the corners as waypoints.
+function footprint(points: Point2[]) {
+  const edges = points.map(([x, z], i) => {
+    const [a, b] = points[(i + 1) % points.length];
+    const length = Math.hypot(a - x, b - z);
+    const tx = (a - x) / length,
+      tz = (b - z) / length;
+    return {
+      tx,
+      tz,
+      distance: (px: number, pz: number) =>
+        (pz - z) * tx - (px - x) * tz - 1e-6,
+    };
+  });
+  return {
+    points,
+    contains: (x: number, z: number) =>
+      edges.every((edge) => edge.distance(x, z) > 0),
+    crossing(x: number, z: number, a: number, b: number) {
+      let enter = 0,
+        leave = 1,
+        hit;
+      for (const edge of edges) {
+        const start = edge.distance(x, z),
+          end = edge.distance(a, b);
+        if (start <= 0 && end <= 0) return;
+        if (start <= 0 && start / (start - end) >= enter) {
+          enter = start / (start - end);
+          hit = edge;
+        } else if (end <= 0) leave = Math.min(leave, start / (start - end));
+        if (enter >= leave) return;
+      }
+      return hit;
+    },
+  };
+}
+
+function box(
+  left: number,
+  right: number,
+  back: number,
+  front: number,
+  bevel = 0.9,
+) {
+  return footprint([
+    [left + bevel, back],
+    [right - bevel, back],
+    [right, back + bevel],
+    [right, front - bevel],
+    [right - bevel, front],
+    [left + bevel, front],
+    [left, front - bevel],
+    [left, back + bevel],
+  ]);
 }
 
 // One controller shared by the input overlay and the demand-rendered scene.
@@ -43,22 +95,27 @@ export class Walker {
   z: number;
   private floor: number;
   private lensX: number;
-  private obstacles: number[][];
+  private obstacles: ReturnType<typeof footprint>[];
+  private targets: Record<Stop, Point>;
+  private lead = 0;
   private destinations: Partial<Record<View, Arrival>>;
   private piano: Arrival;
   private videos: Arrival;
   private byBench: (side: number, depth: number) => Point2;
   private benchRest: number;
-  constructor({
-    start,
-    tv,
-    tvYaw,
-    lens,
-    lamp,
-    grandAt,
-    grandYaw,
-    metre,
-  }: typeof walkSpace) {
+  constructor(
+    {
+      start,
+      tv,
+      tvYaw,
+      lens,
+      lamp,
+      grandAt,
+      grandYaw,
+      metre,
+    }: typeof walkSpace,
+    layout?: Layout,
+  ) {
     [this.x, this.floor, this.z] = start;
     this.lensX = lens[0];
     // Walk along the front of the instruments and through the aisle between
@@ -74,55 +131,96 @@ export class Walker {
     ];
     this.benchRest = 0.445 * metre;
     this.piano = {
+      stop: "piano",
       at: this.byBench(end, pulled),
       yaw: grandYaw + Math.PI,
       duration: 3.35,
     };
     this.videos = {
+      stop: "videos",
       at: [tvX + metre * Math.sin(tvYaw), tvZ + metre * Math.cos(tvYaw)],
       yaw: tvYaw + Math.PI,
-      duration: 1.95,
+      duration: 2.65,
     };
     this.destinations = {
       desk: deskStop,
       player: deskStop,
-      window: { at: [-11.45, 1.2], yaw: Math.PI },
+      window: { stop: "window", at: [-11.45, 1.2], yaw: Math.PI },
       videos: this.videos,
       piano: this.piano,
       score: this.piano,
       "page-1": this.piano,
       "page-2": this.piano,
       savings: this.piano,
-      activity: { at: [lensX, lensZ + 6.15], yaw: Math.PI },
+      activity: { stop: "activity", at: [lensX, lensZ + 6.15], yaw: Math.PI },
     };
+    this.targets = {
+      desk: [chair.x, 2.8, -0.84],
+      videos: [tvX, tv[1] + 0.34, tvZ],
+      piano: [grandAt[0], 1.5, grandAt[2]],
+      window: [-11.6, 6.8, -3.6],
+      activity: [lensX, lens[1] + metre, lensZ],
+      lamp: [lampX, lamp[1] + 10.4, lampZ],
+    };
+    // Trace the grand in keyboard coordinates. Its narrow tail, the bench
+    // and the lamp leave walkable gaps that a single box would fill.
     this.obstacles = [
-      [-27, tvX + 5.5, -4, tvZ + 2.7], // TV and record crate
-      [-10, 9, -4, 11], // desk
-      [-5, 3.8, 7, 15.9], // swivel chair
-      [5, 25.9, -4, 18.6], // grand and bench
-      [lensX - 7.2, lensX + 7.2, lensZ - 3.8, lensZ + 3.8],
-      [lampX - 4, 31, -4, lampZ + 4],
+      box(tvX - 5.1, tvX + 5.6, tvZ - 6.5, tvZ + 2.5),
+      box(-28.1, -20.9, 8.2, 15.4),
+      // The two floor planters beside the desk and TV.
+      box(7.25, 13.55, -4.09, 2.21, 1.84),
+      box(-25.5, -18.5, -2.7, 4.3, 2.05),
+      box(
+        -9.6,
+        (layout?.shelfX ?? 6.62) + 1.91,
+        -6,
+        layout?.compact ? 10.65 : 9.75,
+      ),
+      box(chair.x - 3.95, chair.x + 3.95, chair.z - 3.95, chair.z + 3.95, 2.3),
+      footprint(
+        [
+          [-7.4, -16],
+          [-6.6, -20.2],
+          [-4.4, -21.25],
+          [-1.35, -21.25],
+          [1.45, -19],
+          [7.3, -6.7],
+          [7.3, 1],
+          [6.3, 2],
+          [-6.4, 2],
+          [-7.4, 1],
+        ].map(([x, z]) => this.byBench(x, z)),
+      ),
+      footprint(
+        [
+          [-4.2, 1],
+          [4.2, 1],
+          [4.2, 5.2],
+          [3.2, 6.2],
+          [-3.2, 6.2],
+          [-4.2, 5.2],
+        ].map(([x, z]) => this.byBench(x, z)),
+      ),
+      box(lensX - 6.8, lensX + 6.8, lensZ - 3.15, lensZ + 3.15),
+      box(lampX - 3.95, lampX + 3.95, lampZ - 3.95, lampZ + 3.95, 2.32),
     ];
   }
   clearFloor(x: number, z: number) {
     return (
-      x >= -24 &&
-      x <= 28 &&
-      z >= 0 &&
-      z <= 34 &&
-      !this.obstacles.some(
-        ([left, right, back, front]) =>
-          x > left && x < right && z > back && z < front,
-      )
+      x >= -63 &&
+      x <= 29 &&
+      z >= -1.4 &&
+      z <= 58 &&
+      !this.obstacles.some((o) => o.contains(x, z))
     );
   }
 
   nearby(x = this.x, z = this.z): Stop | null {
-    if (x <= -10 && z < 5) return "window";
-    if (x < -12 && z < 19) return "videos";
-    if (x > 24 && z < 18) return "lamp";
-    if (x > this.lensX - 10 && z >= 21 && z < 33) return "activity";
-    if (x > 4 && z < 23) return "piano";
+    if (x <= -9.6 && x >= -19 && z < 5) return "window";
+    if (x < -12 && x > -26 && z >= 3 && z < 20) return "videos";
+    if (x > 24 && z > 1 && z < 18) return "lamp";
+    if (Math.abs(x - this.lensX) < 10 && z >= 21 && z < 33) return "activity";
+    if (x > 4 && x < 24 && z >= 1 && z < 23) return "piano";
     if (x >= -12 && x <= 4 && z < 19) return "desk";
     return null;
   }
@@ -131,12 +229,9 @@ export class Walker {
   // constrain manual travel and the straight sections of automatic paths.
   private path(to: Point2) {
     const points: Point2[] = [[this.x, this.z], to];
-    for (const [left, right, back, front] of this.obstacles) {
-      for (const x of [left, right])
-        for (const z of [back, front]) {
-          if (this.clearFloor(x, z)) points.push([x, z]);
-        }
-    }
+    for (const obstacle of this.obstacles)
+      for (const point of obstacle.points)
+        if (this.clearFloor(...point)) points.push(point);
     const cost = points.map(() => Infinity),
       previous = points.map(() => -1);
     const visited = new Set<number>();
@@ -154,11 +249,7 @@ export class Walker {
         if (distance >= cost[i]) return;
         // Intersect the segment with the interior of each box. Travelling
         // along an edge is valid, just as it is with the joystick.
-        const crosses = this.obstacles.some(([l, r, back, front]) => {
-          const [x0, x1] = interval(x, a, l, r),
-            [z0, z1] = interval(z, b, back, front);
-          return Math.max(0, x0, z0) < Math.min(1, x1, z1);
-        });
+        const crosses = this.obstacles.some((o) => o.crossing(x, z, a, b));
         if (!crosses) {
           cost[i] = distance;
           previous[i] = next;
@@ -179,7 +270,7 @@ export class Walker {
   seated = 0;
   benchOffset = 0;
   get crossLegged() {
-    return this.seat === this.videos ? ease((this.seated - 0.26) / 0.74) : 0;
+    return this.seat === this.videos ? this.seated : 0;
   }
   get playingPiano() {
     return this.seat === this.piano ? ease((this.settle - 2.46) / 0.76) : 0;
@@ -188,6 +279,7 @@ export class Walker {
 
   approach(view: View) {
     this.pause = 0;
+    this.lead = 0;
     this.destination = undefined;
     this.route = [];
     this.rising = false;
@@ -202,6 +294,7 @@ export class Walker {
     }
     this.rising = this.sitting;
     if (!target) return;
+    this.lead = 0.24;
     this.destination = target;
     if (!this.rising) this.startPath(target);
   }
@@ -259,7 +352,7 @@ export class Walker {
   private seatPose(dt: number) {
     if (this.seat === this.piano) return this.pianoPose(dt);
     if (this.seat === this.videos) {
-      this.seated = ease((this.settle - 0.3) / 1.13);
+      this.seated = Math.min(1, Math.max(0, (this.settle - 0.33) / 2.25));
       return;
     }
     const lower = ease((this.settle - 0.35) / 0.66);
@@ -376,9 +469,45 @@ export class Walker {
     };
   }
 
-  // Convert screen directions to the camera's ground axes. Resolve one axis
-  // at a time so holding a diagonal slides along the edge of a piece of furniture.
+  // Look at the object, not the waypoint on the floor. During manual travel
+  // only glance at nearby objects in the forward field of view.
+  glance() {
+    const stop = this.nearby();
+    const automatic = this.destination;
+    const point = automatic
+      ? this.targets[automatic.stop]
+      : stop && this.stride && this.targets[stop];
+    if (!point) return;
+    const dx = point[0] - this.x,
+      dz = point[2] - this.z;
+    const angle = Math.atan2(dx, dz) - this.yaw;
+    const yaw = Math.atan2(Math.sin(angle), Math.cos(angle));
+    const distance = Math.hypot(dx, dz);
+    if (!automatic && (Math.abs(yaw) > 1.15 || distance > 14)) return;
+    const interest = automatic
+      ? this.lead > 0
+        ? 1
+        : 1 - ease((Math.abs(yaw) - 1.35) / 1.65)
+      : 0.48;
+    const pitch = Math.atan2(
+      this.floor +
+        11.55 -
+        2.12 * this.seated -
+        3.2 * this.crossLegged -
+        point[1],
+      distance,
+    );
+    return {
+      yaw: Math.max(-0.82, Math.min(0.82, yaw)) * interest,
+      pitch: Math.max(-0.16, Math.min(0.29, pitch)) * interest,
+    };
+  }
+
   step(dt: number, instant = false) {
+    if (this.destination && this.lead > 0) {
+      this.lead = instant ? 0 : Math.max(0, this.lead - dt);
+      if (this.lead > 0) return true;
+    }
     if (this.rising) {
       if (this.stand(instant ? Infinity : dt)) return true;
       this.rising = false;
@@ -386,6 +515,7 @@ export class Walker {
     }
     if (this.destination) return this.arrive(dt, instant);
     if (this.sitting) return false;
+    // Convert screen directions to the camera's ground axes.
     const speed =
       (10 * Math.min(dt, 0.075)) /
       Math.max(1, Math.hypot(this.horizontal, this.vertical));
@@ -397,8 +527,26 @@ export class Walker {
       (this.horizontal * Math.sin(azimuth) + this.vertical * Math.cos(azimuth));
     const x = this.x,
       z = this.z;
-    if (this.clearFloor(x + dx, z)) this.x += dx;
-    if (this.clearFloor(this.x, z + dz)) this.z += dz;
+    const slide = (a: number, b: number) => {
+      if (
+        !this.clearFloor(a, b) ||
+        this.obstacles.some((o) => o.crossing(x, z, a, b))
+      )
+        return false;
+      this.x = a;
+      this.z = b;
+      return true;
+    };
+    if ((dx || dz) && !slide(x + dx, z + dz)) {
+      // Keep the component parallel to a sloping rim or rounded corner.
+      const hit = this.obstacles
+        .map((o) => o.crossing(x, z, x + dx, z + dz))
+        .find(Boolean);
+      if (hit) {
+        const along = dx * hit.tx + dz * hit.tz;
+        slide(x + along * hit.tx, z + along * hit.tz);
+      } else if (!slide(x + dx, z)) slide(x, z + dz);
+    }
     const dist = Math.hypot(this.x - x, this.z - z);
     if (dist > 0) {
       this.face(Math.atan2(this.x - x, this.z - z), dt);

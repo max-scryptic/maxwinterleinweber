@@ -18,8 +18,9 @@ import {
   roomModel,
   rememberModel,
 } from "../src/lib/figure.ts";
-import { gait, rigScan } from "../src/components/console/stride.ts";
+import { Attention, gait, rigScan } from "../src/components/console/stride.ts";
 import { pianoTone } from "../src/components/console/piano-tone.ts";
+import { readBands, Spectrum } from "../src/components/console/spectrum.ts";
 import { Walker, stops, chair } from "../src/components/console/walking.ts";
 import { screensaver } from "../src/components/console/display.ts";
 import {
@@ -854,4 +855,197 @@ test("bench slides out, stays out through the walk and sit, and resets on cancel
   w.step(0, true);
   assert.equal(w.benchOffset, 0);
   assert.equal(w.crossLegged, 1);
+});
+
+test("the head leads the first step and glances yield to movement and reduced motion", () => {
+  const attention = new Attention();
+  let min = 0,
+    max = 0,
+    breath = 0,
+    shift = 0;
+  for (let i = 0; i < 17 * 12; i++) {
+    attention.update(1 / 12, true);
+    min = Math.min(min, attention.yaw);
+    max = Math.max(max, attention.yaw);
+    shift = Math.max(shift, Math.abs(attention.shift));
+    breath = Math.max(breath, Math.abs(attention.breath));
+  }
+  assert.ok(min < -0.28 && max > 0.36);
+  assert.ok(shift > 0.1 && shift < 0.17 && breath > 0.02 && breath < 0.05);
+  for (const [view, sign] of [
+    ["piano", 1],
+    ["videos", -1],
+  ]) {
+    const w = new Walker(walkSpace);
+    const start = [w.x, w.z, w.yaw];
+    w.approach(view);
+    for (let i = 0; i < 12; i++) {
+      w.step(1 / 60);
+      attention.update(1 / 60, false, w.glance());
+    }
+    assert.deepEqual([w.x, w.z, w.yaw], start);
+    assert.ok(attention.yaw * sign > 0.53 && Math.abs(attention.yaw) < 0.84);
+    w.approach("room");
+    assert.equal(w.glance(), undefined);
+    w.approach(view);
+    w.step(0, true);
+    assert.equal(w.approaching, false);
+    attention.update(0.1, false, w.glance(), true);
+    assert.deepEqual(attention, new Attention());
+  }
+});
+
+test("each rig turns the face independently and keeps idle soles planted", () => {
+  for (const {
+    versions: [scan],
+  } of FIGURES) {
+    const up = new Vector3(0, 1, 0);
+    const points = [
+      new Vector3(0, 0.93, 0.058),
+      new Vector3(0.108, 0.81, 0),
+      new Vector3(0.06, 0.01, 0),
+      new Vector3(-0.06, 0.01, 0),
+    ].map((p) => p.applyAxisAngle(up, -scan.yaw));
+    const geometry = new BufferGeometry().setFromPoints([
+      ...points,
+      new Vector3(-0.2, 0, -0.2),
+      new Vector3(0.2, 1, 0.2),
+    ]);
+    const source = new Mesh(geometry),
+      group = new Group();
+    group.add(source);
+    const rig = rigScan(source, scan);
+    const a = new Attention();
+    a.yaw = 0.7;
+    a.shift = 0.15;
+    a.breath = 0.037;
+    rig.pose(gait(0, 0, 0), a);
+    group.updateMatrixWorld(true);
+    const vertex = (i) =>
+      group.children[0]
+        .getVertexPosition(i, new Vector3())
+        .applyAxisAngle(up, scan.yaw);
+    assert.ok(vertex(0).x > 0.03);
+    assert.ok(Math.abs(vertex(1).x - 0.108) < 1e-5);
+    for (const i of [2, 3]) {
+      const world = vertex(i).add(
+        new Vector3(a.shift, a.breath, 0).divideScalar(12.6),
+      );
+      assert.ok(
+        world.distanceTo(points[i].applyAxisAngle(up, scan.yaw)) < 1e-5,
+      );
+    }
+    rig.dispose();
+    source.material.dispose();
+    geometry.dispose();
+  }
+});
+
+test("floor sit transfers weight between planted feet and reverses without a jump", () => {
+  let previous;
+  const up = new Vector3(1, 0, 0);
+  for (let i = 1; i <= 120; i++) {
+    const t = i / 120,
+      f = gait(0, 0, t, t);
+    const feet = f.legs.map(({ floor }, index) => {
+      const side = index ? 1 : -1;
+      const point = new Vector3(0, -0.21, -0.025)
+        .applyAxisAngle(up, floor.knee)
+        .add(new Vector3(0, -0.235, 0))
+        .applyQuaternion(floor.hip)
+        .add(new Vector3(side * 0.053, 0, -0.02))
+        .multiplyScalar(12.6)
+        .applyAxisAngle(up, f.lean)
+        .add(new Vector3(f.sway, 6.3 - f.drop, -f.back));
+      if (i <= 40) assert.ok(Math.abs(point.z + 0.045 * 12.6) < 0.001);
+      return point;
+    });
+    assert.ok(Math.abs(Math.min(...feet.map((p) => p.y)) - 0.693) < 0.1);
+    if (previous)
+      feet.forEach((v, k) => assert.ok(v.distanceTo(previous[k]) < 0.22));
+    previous = feet;
+  }
+  assert.ok(
+    previous[0].x > previous[1].x &&
+      Math.abs(previous[0].z - previous[1].z) > 0.75,
+  );
+  const w = new Walker(walkSpace);
+  w.approach("videos");
+  for (let n = 0; n < 500 && w.crossLegged < 0.55; n++) w.step(1 / 60);
+  const partial = w.crossLegged;
+  assert.ok(partial >= 0.55 && partial < 0.57);
+  w.approach("desk");
+  w.step(1 / 60);
+  assert.equal(w.crossLegged, partial);
+  for (let i = 0; i < 150; i++) w.step(1 / 60);
+  assert.equal(w.crossLegged, 0);
+});
+
+test("walkable gaps beside the piano, lamp and TV connect to every station", () => {
+  for (const layout of [arrangement(390, 844), arrangement(1280, 840)]) {
+    for (const [x, z] of [
+      [5.2, 12],
+      [6, 16],
+      [12, 18],
+      [21, 18],
+      [25, 15],
+      [27, 16],
+      [-17, 1],
+    ]) {
+      for (const target of ["desk", "piano", "activity", "window", "videos"]) {
+        const walker = new Walker(walkSpace, layout);
+        assert.ok(walker.clearFloor(x, z));
+        walker.x = x;
+        walker.z = z;
+        walker.approach(target);
+        assert.ok(walker.approaching);
+        for (let i = 0; i < 600 && walker.approaching; i++) {
+          walker.step(1 / 40);
+          if (!walker.sitting) assert.ok(walker.clearFloor(walker.x, walker.z));
+        }
+        assert.ok(!walker.approaching);
+        assert.equal(walker.nearby(), target);
+      }
+    }
+  }
+});
+
+test("the mixer separates bass and treble, decays in silence and resets on pause", () => {
+  const levels = new Float32Array(6),
+    bins = new Float32Array(1024).fill(-Infinity);
+  bins[3] = -20;
+  readBands(bins, 24, levels, 0.1);
+  assert.ok(levels[0] > 0.8 && levels.slice(1).every((x) => x === 0));
+  bins[3] = -Infinity;
+  bins[260] = -30;
+  readBands(bins, 24, levels, 0.1);
+  assert.ok(levels[0] < 0.5 && levels[5] > 0.75);
+  bins.fill(-Infinity);
+  readBands(bins, 24, levels, 1);
+  assert.ok(levels.every((x) => x < 0.001));
+  let creates = 0;
+  const context = {
+    state: "running",
+    sampleRate: 48000,
+    createMediaElementSource() {
+      creates++;
+      return { connect() {} };
+    },
+    createAnalyser() {
+      return {
+        context,
+        getFloatFrequencyData(buffer) {
+          buffer.fill(-Infinity);
+          buffer[3] = -25;
+        },
+      };
+    },
+  };
+  const meter = new Spectrum();
+  const player = {};
+  meter.connect(context, player);
+  meter.connect(context, player);
+  assert.equal(creates, 1);
+  assert.ok(meter.sample(0.1, true)[0] > 0.6);
+  assert.ok(meter.sample(0.1, false).every((x) => x === 0));
 });

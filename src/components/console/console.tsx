@@ -3,6 +3,7 @@
 import {
   ArrowUpRight,
   Eject,
+  Maximize,
   Pause,
   Play,
   SlidersHorizontal,
@@ -11,6 +12,7 @@ import {
 } from "lucide-react";
 import { ControlMode, WalkControls } from "./walk-controls";
 import { Walker, type Stop } from "./walking";
+import { Spectrum } from "./spectrum";
 import { Keyboard } from "./keyboard";
 import Scene from "./scene";
 import { modelView } from "./model-layout";
@@ -74,8 +76,44 @@ function Screen({
   onDissolved: () => void;
 }) {
   const project = projects[index];
+  const frame = useRef<HTMLIFrameElement>(null);
+  const glass = useRef<HTMLDivElement>(null);
+  const fullscreen = useRef(false);
+  const [canExpand, setCanExpand] = useState(
+    () =>
+      document.fullscreenEnabled && window.matchMedia("(hover: hover)").matches,
+  );
   const dialog = useRef<HTMLDialogElement>(null);
   const [loaded, setLoaded] = useState(false);
+  // A cross-origin page owns its keyboard events. Cooperating sites can
+  // forward Escape from the focused page through the monitor helper.
+  useEffect(() => {
+    if (!docked || dissolving) return;
+    function receive(event: MessageEvent) {
+      if (
+        event.source === frame.current?.contentWindow &&
+        event.origin === new URL(project.url).origin &&
+        event.data === "studio:eject"
+      )
+        eject();
+    }
+    // Native fullscreen can be dismissed even while a remote page has
+    // focus. Ignore any fullscreen sessions started by the website itself.
+    function resize() {
+      if (document.fullscreenElement === glass.current)
+        fullscreen.current = true;
+      else if (!document.fullscreenElement && fullscreen.current) {
+        fullscreen.current = false;
+        eject();
+      }
+    }
+    document.addEventListener("fullscreenchange", resize);
+    window.addEventListener("message", receive);
+    return () => {
+      document.removeEventListener("fullscreenchange", resize);
+      window.removeEventListener("message", receive);
+    };
+  }, [docked, dissolving, eject, project.url]);
   useLayoutEffect(() => {
     if (!docked) return;
     const element = dialog.current!;
@@ -108,7 +146,24 @@ function Screen({
       className={styles.monitor}
       aria-label={project.name + " monitor"}
     >
-      <nav>
+      <div ref={glass} className={styles.glass}>
+        <iframe
+          ref={frame}
+          title={project.name}
+          src={project.url}
+          allowFullScreen
+          onLoad={() => {
+            if (!dissolving) {
+              setLoaded(true);
+              frame.current?.contentWindow?.postMessage(
+                "studio:monitor",
+                new URL(project.url).origin,
+              );
+            }
+          }}
+        />
+      </div>
+      <nav aria-label="Monitor controls">
         <strong>{project.name}</strong>
         {!loaded && (
           <Spinner
@@ -119,20 +174,30 @@ function Screen({
         <a href={project.url} target="_blank" rel="noopener noreferrer">
           Open site <ArrowUpRight size={16} />
         </a>
-        <button autoFocus onClick={eject} className={styles.eject}>
-          <Eject size={15} /> Eject
+        {canExpand && loaded && (
+          <button
+            type="button"
+            aria-label="Full screen"
+            title="Full screen (Esc to eject)"
+            onClick={() => {
+              void glass.current
+                ?.requestFullscreen()
+                .catch(() => setCanExpand(false));
+            }}
+          >
+            <Maximize size={15} />
+          </button>
+        )}
+        <button
+          autoFocus
+          aria-label="Eject"
+          aria-keyshortcuts="Escape"
+          onClick={eject}
+          className={styles.eject}
+        >
+          <kbd>Esc</kbd> <Eject size={14} /> Eject
         </button>
       </nav>
-      <div className={styles.glass}>
-        <iframe
-          title={project.name}
-          src={project.url}
-          allowFullScreen
-          onLoad={() => {
-            if (!dissolving) setLoaded(true);
-          }}
-        />
-      </div>
     </dialog>
   );
 }
@@ -178,6 +243,7 @@ export function Console({
   const loadingDisc = track !== null && track !== readyTrack;
   const [failed, setFailed] = useState(false);
   const player = useRef<HTMLAudioElement>(null);
+  const [spectrum] = useState(() => new Spectrum());
   const rack = useRef<HTMLButtonElement>(null);
 
   function openPlayer() {
@@ -230,6 +296,7 @@ export function Console({
 
   function ejectDisc() {
     player.current?.pause();
+    setPlaying(false);
     player.current?.removeAttribute("src");
     player.current?.load();
     go("desk");
@@ -253,6 +320,27 @@ export function Console({
     }
   }, [track, readyTrack]);
 
+  // Unlock Web Audio on the original press, before camera and CD travel.
+  // If analysis is unavailable the media element can still play directly.
+  function prepareMusic() {
+    if (!window.AudioContext) return;
+    try {
+      const ctx = (audio.current ??= new AudioContext());
+      const attach = () => {
+        if (player.current && ctx === audio.current)
+          spectrum.connect(ctx, player.current);
+      };
+      if (ctx.state === "running") attach();
+      else
+        void ctx
+          .resume()
+          .then(attach)
+          .catch(() => {});
+    } catch {
+      // Some browsers disable Web Audio while allowing native playback.
+    }
+  }
+
   function music(step = 0, disc?: number) {
     const media = player.current;
     if (!media || !tracks.length) return;
@@ -260,6 +348,7 @@ export function Console({
       media.pause();
       return;
     }
+    prepareMusic();
     const next = disc ?? ((track ?? 0) + step + tracks.length) % tracks.length;
     if (!sound) {
       setSound(true);
@@ -436,7 +525,7 @@ export function Console({
             toggle={() => {
               setGlow(null);
               drag.current = null;
-              setWalker(walker ? null : new Walker(walkSpace));
+              setWalker(walker ? null : new Walker(walkSpace, layout));
             }}
           />
           {walker && (
@@ -564,6 +653,7 @@ export function Console({
                   light,
                   floorLight,
                   playing,
+                  spectrum,
                   note,
                   highlight: glow,
                   track,
@@ -592,6 +682,7 @@ export function Console({
             tracks={tracks}
             track={track}
             insert={(selection) => {
+              if (selection.kind === "cd") prepareMusic();
               go("desk");
               pending.current = selection;
             }}
