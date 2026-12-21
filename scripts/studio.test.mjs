@@ -2,7 +2,14 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { Box3, OrthographicCamera, Vector3 } from "three";
+import {
+  Box3,
+  BufferGeometry,
+  Group,
+  Mesh,
+  OrthographicCamera,
+  Vector3,
+} from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import {
@@ -11,7 +18,7 @@ import {
   roomModel,
   rememberModel,
 } from "../src/lib/figure.ts";
-import { gait } from "../src/components/console/stride.ts";
+import { gait, rigScan } from "../src/components/console/stride.ts";
 import { pianoTone } from "../src/components/console/piano-tone.ts";
 import { Walker, stops, chair } from "../src/components/console/walking.ts";
 import { screensaver } from "../src/components/console/display.ts";
@@ -637,6 +644,55 @@ test("all 13 MIDI keys produce audible mono PCM at the corresponding pitch", asy
     }
     assert.ok(Math.sqrt(energy / rate) > 0.1);
     assert.ok(Math.abs(crossings - 440 * 2 ** ((i - 9) / 12)) < 1);
+  }
+});
+
+test("both scans keep the thumbs with the forearms and swing from the shoulders", () => {
+  const up = new Vector3(0, 1, 0);
+  for (const {
+    versions: [scan],
+  } of FIGURES) {
+    const sweater = scan.id === "model3";
+    for (const sign of [-1, 1]) {
+      // Sample the inner thumb, cuff, upper sleeve and adjacent trousers
+      // in each scan's rest pose, then rotate into the original mesh axes.
+      const thumb = sweater ? (sign > 0 ? 0.12013 : 0.12586) : 0.147;
+      const points = [
+        new Vector3(sign * thumb, 0.46, 0.05),
+        new Vector3(sign * 0.168, 0.49, 0.04),
+        new Vector3(sign * 0.134, 0.748, 0),
+        new Vector3(sign * 0.11825, 0.418, 0),
+      ].map((v) => v.applyAxisAngle(up, -scan.yaw));
+      const geometry = new BufferGeometry().setFromPoints([
+        ...points,
+        new Vector3(-0.25, 0, -0.25),
+        new Vector3(0.25, 1, 0.25),
+      ]);
+      const source = new Mesh(geometry),
+        group = new Group();
+      group.add(source);
+      const rig = rigScan(source, scan);
+      const mesh = group.children[0];
+      const posed = (i) => mesh.getVertexPosition(i, new Vector3());
+      const rest = points[0].distanceTo(points[1]);
+      for (let i = 0; i < 44; i++) {
+        rig.pose(gait((i * Math.PI) / 22, 1, 0));
+        group.updateMatrixWorld(true);
+        assert.ok(Math.abs(posed(0).distanceTo(posed(1)) - rest) < 1e-6);
+      }
+      // Isolate a shoulder turn. A stationary upper sleeve means that
+      // the chest is still holding part of the upper arm in place.
+      const frame = gait(0, 0, 0);
+      for (const leg of frame.legs) leg.shoulder = -0.5;
+      rig.pose(frame);
+      group.updateMatrixWorld(true);
+      assert.ok(posed(2).distanceTo(points[2]) > 0.02);
+      assert.ok(posed(3).distanceTo(points[3]) < 1e-6);
+      assert.equal(geometry.hasAttribute("skinWeight"), false);
+      rig.dispose();
+      source.material.dispose();
+      geometry.dispose();
+    }
   }
 });
 
