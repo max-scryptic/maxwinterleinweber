@@ -5,13 +5,12 @@ import {
   Eject,
   Pause,
   Play,
-  SkipBack,
-  SkipForward,
   SlidersHorizontal,
   Volume2,
   VolumeX,
-  X,
 } from "lucide-react";
+import { ControlMode, WalkControls } from "./walk-controls";
+import { Walker, type Stop } from "./walking";
 import Scene from "./scene";
 import { modelView } from "./model-layout";
 import { ModelControls } from "./model-controls";
@@ -40,6 +39,10 @@ import {
 import { roomModel, rememberModel, type VersionId } from "@/lib/figure";
 import {
   backView,
+  walkSpace,
+  project,
+  cdPanel,
+  transports,
   calendarFrame,
   isScan,
   roomWidth,
@@ -147,6 +150,7 @@ export function Console({
   ready,
   onReady,
 }: StudioProps) {
+  const [walker, setWalker] = useState<Walker | null>(null);
   const [tv, setTv] = useState<TvState>({ mode: "off" });
   const [shutdown, setShutdown] = useState<View | null>(null);
   const [scan, setScan] = useState<VersionId>(roomModel);
@@ -173,7 +177,6 @@ export function Console({
   }
   const [light, setLight] = useState(true);
   const [floorLight, setFloorLight] = useState(true);
-  const touchedKey = useRef<number | null>(null);
   const [note, setNote] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [track, setTrack] = useState<number | null>(null);
@@ -182,10 +185,10 @@ export function Console({
   const [failed, setFailed] = useState(false);
   const player = useRef<HTMLAudioElement>(null);
   const rack = useRef<HTMLButtonElement>(null);
-  const controls = useRef<HTMLDialogElement>(null);
+
   function openPlayer() {
     setGlow(null);
-    controls.current?.showModal();
+    go("player");
   }
   const release = useRef<number | undefined>(undefined);
 
@@ -229,6 +232,7 @@ export function Console({
       observer.disconnect();
       window.clearTimeout(release.current);
       void audio.current?.close();
+      audio.current = null;
     };
   }, [pixelFont]);
 
@@ -236,7 +240,7 @@ export function Console({
     player.current?.pause();
     player.current?.removeAttribute("src");
     player.current?.load();
-    controls.current?.close();
+    go("desk");
     setGlow(null);
     setTrack(null);
     setFailed(false);
@@ -283,30 +287,38 @@ export function Console({
     setTrack(next);
   }
 
+  function soundContext() {
+    if (!window.AudioContext) return null;
+    if (!audio.current || audio.current.state === "closed")
+      audio.current = new AudioContext();
+    const ctx = audio.current;
+    if (ctx.state !== "running") void ctx.resume();
+    return ctx;
+  }
+
   function playKey(i: number) {
     window.clearTimeout(release.current);
     setNote(i);
     release.current = window.setTimeout(() => setNote(null), 350);
-    if (!sound || !window.AudioContext) return;
-    const ctx = (audio.current ??= new AudioContext());
-    void ctx.resume();
+    const ctx = sound && soundContext();
+    if (!ctx) return;
     const osc = ctx.createOscillator(),
       gain = ctx.createGain();
     const now = ctx.currentTime;
     osc.type = "triangle";
     osc.frequency.value = 440 * Math.pow(2, (i - 9) / 12);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.25, now + 0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.1);
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(0.38, now + 0.009);
+    gain.gain.exponentialRampToValueAtTime(0.16, now + 0.28);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.45);
     osc.connect(gain).connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 1.1);
+    osc.stop(now + 1.45);
   }
 
   function click(loading: boolean) {
-    if (!sound || !window.AudioContext) return;
-    const ctx = (audio.current ??= new AudioContext());
-    void ctx.resume();
+    const ctx = sound && soundContext();
+    if (!ctx) return;
     const now = ctx.currentTime;
     const notes = loading ? [140, 76, 523, 784] : [392, 262, 85];
     notes.forEach((pitch, i) => {
@@ -393,6 +405,11 @@ export function Console({
     return () => window.removeEventListener("keydown", navigate);
   }, [go, watching, view, layout]);
 
+  function activate(stop: Stop) {
+    if (stop === "lamp") setFloorLight((on) => !on);
+    else go(stop);
+  }
+
   function rest() {
     setStage("idle");
     requestAnimationFrame(() =>
@@ -439,13 +456,32 @@ export function Console({
 
   return (
     <div className={styles.room} data-busy={busy}>
+      {ready && view === "room" && arrived === view && (
+        <>
+          <ControlMode
+            walking={!!walker}
+            toggle={() => {
+              setGlow(null);
+              drag.current = null;
+              setWalker(walker ? null : new Walker(walkSpace));
+            }}
+          />
+          {walker && (
+            <WalkControls
+              walker={walker}
+              activate={activate}
+              exit={() => setWalker(null)}
+              lit={floorLight}
+            />
+          )}
+        </>
+      )}
       {ready && !busy && <Navigation view={view} go={go} watching={watching} />}
       <div className={styles.header} hidden={busy || !ready} inert={busy}>
-        {ready && track !== null && (
+        {ready && track !== null && view !== "player" && (
           <button
             className={styles.nowPlaying}
             aria-label="Open music controls"
-            aria-haspopup="dialog"
             data-object="player"
             onPointerEnter={(event) => {
               if (event.pointerType !== "touch") highlight(event.currentTarget);
@@ -479,7 +515,7 @@ export function Console({
           {sound ? "on" : "off"}
         </button>
       </div>
-      {ready && view === "room" && extent > 1 && (
+      {ready && !walker && view === "room" && extent > 1 && (
         <PanHint shift={shift} extent={extent} move={setPan} />
       )}
       <div
@@ -490,7 +526,7 @@ export function Console({
         data-view={isScan(view) ? "scans" : view === "savings" ? "piano" : view}
         onPointerDown={(e) => {
           if (
-            (view === "room" && extent > 0) ||
+            (!walker && view === "room" && extent > 0) ||
             view === "window" ||
             view === "piano" ||
             view === "savings" ||
@@ -537,6 +573,8 @@ export function Console({
             {fontReady && (
               <Scene
                 studio={{
+                  walker,
+                  failed,
                   model,
                   spin,
                   selectedDay,
@@ -572,7 +610,7 @@ export function Console({
             )}
           </div>
         </div>
-        {ready && view === "room" && arrived === view && (
+        {ready && !walker && view === "room" && arrived === view && (
           <Hotspots
             layout={layout}
             pan={shift}
@@ -588,7 +626,9 @@ export function Console({
         )}
         {ready &&
           arrived === view &&
-          (view === "room" || view === "piano" || view === "savings") && (
+          ((!walker && view === "room") ||
+            view === "piano" ||
+            view === "savings") && (
             <FloorLampTarget
               pose={shot(view, layout, shift, angle)}
               layout={layout}
@@ -597,14 +637,16 @@ export function Console({
               highlight={setGlow}
             />
           )}
-        {ready && arrived === view && (view === "room" || view === "piano") && (
-          <ModelTarget
-            pose={shot(view, layout, shift, angle)}
-            layout={layout}
-            go={go}
-            highlight={setGlow}
-          />
-        )}
+        {ready &&
+          arrived === view &&
+          ((!walker && view === "room") || view === "piano") && (
+            <ModelTarget
+              pose={shot(view, layout, shift, angle)}
+              layout={layout}
+              go={go}
+              highlight={setGlow}
+            />
+          )}
         {atDesk && (
           <section
             className={styles.targets}
@@ -636,6 +678,59 @@ export function Console({
                   onBlur={() => setHover(null)}
                   onClick={() => toggle(i)}
                   style={cartTarget(layout, layout.places[i])}
+                />
+              );
+            })}
+          </section>
+        )}
+        {view === "player" && arrived === view && (
+          <section aria-label="CD player" className={styles.gear}>
+            {transports.map(({ id, x, label }) => {
+              const name = "cd-" + id;
+              const pose = shot("player", layout);
+              const [dx, dy] = project(pose, [
+                layout.monitor[0] + x,
+                cdPanel.y,
+                layout.monitor[2] + cdPanel.z,
+              ]);
+              return (
+                <button
+                  key={id}
+                  aria-label={id === "play" && playing ? "Pause music" : label}
+                  disabled={
+                    track === null
+                      ? id !== "play"
+                      : id === "play" && loadingDisc
+                  }
+                  style={{
+                    left: layout.width / 2 + dx,
+                    top: layout.height / 2 + dy,
+                    width: pose.unit * 0.41,
+                    height: Math.max(44, pose.unit * 0.34),
+                    transform: "translate(-50%,-50%)",
+                  }}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType !== "touch") setGlow(name);
+                  }}
+                  onPointerLeave={() => {
+                    setGlow(null);
+                    setPressed(null);
+                  }}
+                  onFocus={(e) => {
+                    if (e.currentTarget.matches(":focus-visible"))
+                      setGlow(name);
+                  }}
+                  onBlur={() => {
+                    setGlow(null);
+                    setPressed(null);
+                  }}
+                  onPointerDown={() => setPressed(name)}
+                  onPointerUp={() => setPressed(null)}
+                  onPointerCancel={() => setPressed(null)}
+                  onClick={() => {
+                    if (id === "eject") ejectDisc();
+                    else music(id === "previous" ? -1 : id === "next" ? 1 : 0);
+                  }}
                 />
               );
             })}
@@ -711,7 +806,6 @@ export function Console({
                   ref={rack}
                   data-object="player"
                   aria-label="CD player"
-                  aria-haspopup="dialog"
                   onClick={openPlayer}
                   style={target(
                     layout,
@@ -731,6 +825,7 @@ export function Console({
                   aria-label={"Play " + name}
                   data-note={i}
                   onPointerDown={(event) => {
+                    if (event.button !== 0) return;
                     // Touch browsers can retarget a tap to a nearby raised
                     // key. Hit-test the original point before the click snaps.
                     const hit = document.elementFromPoint(
@@ -738,14 +833,14 @@ export function Console({
                       event.clientY,
                     );
                     const pitch = hit?.getAttribute("data-note");
-                    touchedKey.current = pitch == null ? i : Number(pitch);
-                  }}
-                  onPointerCancel={() => {
-                    touchedKey.current = null;
+                    playKey(pitch == null ? i : Number(pitch));
                   }}
                   onClick={(event) => {
-                    playKey(event.detail === 0 ? i : (touchedKey.current ?? i));
-                    touchedKey.current = null;
+                    // Keyboard activation has no pointerdown. Some mobile
+                    // browsers only unlock the context on touch release.
+                    if (event.detail === 0) playKey(i);
+                    else if (sound && audio.current?.state !== "running")
+                      soundContext();
                   }}
                   style={keyTarget(layout, i)}
                 />
@@ -806,72 +901,6 @@ export function Console({
             scrub={scrub}
           />
         )}
-      <dialog
-        ref={controls}
-        aria-label="CD player"
-        className={styles.player}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) controls.current?.close();
-        }}
-      >
-        <div className={styles.faceplate}>
-          <div className={styles.brand}>
-            <strong style={{ fontFamily: pixelFont }}>Eutonix</strong>
-            <span>CD Player</span>
-            <button
-              aria-label="Close player"
-              onClick={() => controls.current?.close()}
-            >
-              <X size={20} />
-            </button>
-          </div>
-          <div className={styles.slot} data-loaded={readyTrack !== null} />
-          <div className={styles.readout} aria-live="polite">
-            <small>
-              {track === null
-                ? "No disc"
-                : `Track ${String(track + 1).padStart(2, "0")} / ${String(tracks.length).padStart(2, "0")} · ${loadingDisc ? "Loading" : playing ? "Playing" : "Paused"}`}
-            </small>
-            <strong style={{ fontFamily: pixelFont }}>
-              {failed
-                ? "Audio unavailable"
-                : track === null
-                  ? "Pick a CD on the desk"
-                  : tracks[track].title}
-            </strong>
-          </div>
-          <div className={styles.transport}>
-            <button
-              disabled={track === null}
-              aria-label="Previous track"
-              onClick={() => music(-1)}
-            >
-              <SkipBack /> Previous
-            </button>
-            <button
-              disabled={track === null || loadingDisc}
-              aria-label={playing ? "Pause music" : "Play music"}
-              onClick={() => music()}
-            >
-              {playing ? <Pause /> : <Play />} {playing ? "Pause" : "Play"}
-            </button>
-            <button
-              disabled={track === null}
-              aria-label="Next track"
-              onClick={() => music(1)}
-            >
-              <SkipForward /> Next
-            </button>
-            <button
-              disabled={track === null}
-              aria-label="Eject CD"
-              onClick={ejectDisc}
-            >
-              <Eject /> Eject
-            </button>
-          </div>
-        </div>
-      </dialog>
       {inserted && (
         <Screen
           index={index}

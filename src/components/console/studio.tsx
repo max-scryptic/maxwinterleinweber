@@ -1,3 +1,4 @@
+import type { Walker } from "./walking";
 import type { Cell, ModelView } from "./model-layout";
 import { CatmullRomCurve3, Vector3 } from "three";
 import type { VersionId } from "@/lib/figure";
@@ -24,6 +25,7 @@ export function Cord({ points }: { points: Point[] }) {
 }
 
 export type StudioState = {
+  walker: Walker | null;
   model: ModelView;
   spin: React.RefObject<number>;
   selectedDay?: Cell;
@@ -45,6 +47,7 @@ export type StudioState = {
   light: boolean;
   floorLight: boolean;
   playing: boolean;
+  failed: boolean;
   note: number | null;
 };
 const charcoal = "#222439";

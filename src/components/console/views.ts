@@ -29,6 +29,15 @@ export const tvKeys = [
   { id: "channel", x: 1.14, width: 1.14, label: "Open YouTube channel" },
   { id: "power", x: 2.46, width: 0.54, label: "Turn off TV" },
 ] as const;
+// Faceplate coordinates relative to the CRT base.
+export const cdPanel = { y: 0.29, z: 1.405 };
+export const transports = [
+  { id: "previous", x: 0.84, label: "Previous track" },
+  { id: "play", x: 1.26, label: "Play music" },
+  { id: "next", x: 1.68, label: "Next track" },
+  { id: "eject", x: 2.14, label: "Eject CD" },
+] as const;
+
 export const grandAt: Point = [12, floor + 0.025, 12.2];
 export const grandYaw = -1.02;
 
@@ -40,6 +49,7 @@ export type View =
   | "window"
   | "activity"
   | "desk"
+  | "player"
   | "videos"
   | "piano"
   | "score"
@@ -61,6 +71,7 @@ export function isScan(view: View): view is ScanView {
 
 export function backView(view: View, watching: boolean): View {
   if (watching) return "videos";
+  if (view === "player") return "desk";
   if (isScan(view)) return "badge";
   if (view === "score") return "piano";
   if (isScore(view)) return "score";
@@ -81,6 +92,12 @@ export const roomWidth = 54;
 // Leave the full turning circle in front of the grand, including the
 // diagonal of the expanded projection as it turns edge-on.
 export const modelAt: Point = [19.35, floor, 25.8];
+export const walkSpace = {
+  start: maxAt,
+  tv: television.at,
+  lens: modelAt,
+  lamp: floorLamp,
+};
 
 // Coordinates relative to the projector. The calendar tilts towards the
 // viewer while the skyline sits horizontally over the lens.
@@ -245,6 +262,19 @@ export function shot(view: View, l: Layout, pan = 0, angle = 0): Shot {
         pitch: 0.39,
         unit: wide * 0.915,
         dx: pan,
+        dy: 0,
+      };
+    case "player":
+      return {
+        focus: [
+          l.monitor[0] + (w < 650 ? 1 : 0.55),
+          cdPanel.y,
+          l.monitor[2] + cdPanel.z,
+        ],
+        azimuth: 0,
+        pitch: 0.58,
+        unit: Math.min(w / (w < 650 ? 3.12 : 4.22), space / 1.25),
+        dx: 0,
         dy: 0,
       };
     case "desk": {

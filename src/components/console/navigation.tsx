@@ -67,7 +67,13 @@ export function Navigation({
 }) {
   const back = backView(view, watching);
   const station =
-    isScan(view) || view === "badge" ? "about" : isScore(view) ? "piano" : view;
+    isScan(view) || view === "badge"
+      ? "about"
+      : isScore(view)
+        ? "piano"
+        : view === "player"
+          ? "desk"
+          : view;
   return (
     <>
       <div className={styles.branding}>
@@ -78,15 +84,17 @@ export function Navigation({
             <ArrowLeft size={17} />{" "}
             {watching
               ? "Back to channels"
-              : back === "score"
-                ? "Back to music"
-                : back === "piano"
-                  ? "Back to piano"
-                  : isScan(view)
-                    ? "Close scans"
-                    : view === "badge"
-                      ? "Back to Max"
-                      : "Back to room"}
+              : back === "desk"
+                ? "Back to desk"
+                : back === "score"
+                  ? "Back to music"
+                  : back === "piano"
+                    ? "Back to piano"
+                    : isScan(view)
+                      ? "Close scans"
+                      : view === "badge"
+                        ? "Back to Max"
+                        : "Back to room"}
           </button>
         )}
       </div>
