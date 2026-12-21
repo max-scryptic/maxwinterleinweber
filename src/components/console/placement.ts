@@ -176,33 +176,6 @@ export const pianoKeys = (
   };
 });
 
-export function keyTarget(layout: Layout, i: number) {
-  const [x, y, z] = layout.keyboard;
-  const scale = layout.compact ? 0.62 : 1;
-  const key = pianoKeys[i];
-  const [width, height, depth] = key.size;
-  const center: Point = [
-    x + (Math.cos(0.12) * key.x - Math.sin(0.12) * key.z) * scale,
-    y + (key.y + height / 2) * scale,
-    z + (Math.sin(0.12) * key.x + Math.cos(0.12) * key.z) * scale,
-  ];
-  // Project both axes of the key top. The shorter raised keys get first
-  // pick where they overlap the white keys at the back of the keyboard.
-  const angle = layout.azimuth - 0.12;
-  const c = Math.cos(angle),
-    s = Math.sin(angle),
-    tilt = Math.sin(layout.pitch);
-  const { left, top } = target(layout, center, width, depth);
-  return {
-    left,
-    top,
-    width: (width + 0.03) * scale * layout.unit,
-    height: (depth + 0.1) * scale * layout.unit,
-    transform: `translate(-50%, -50%) matrix(${c}, ${-s * tilt}, ${s}, ${c * tilt}, 0, 0)`,
-    zIndex: key.sharp ? 1 : 0,
-  };
-}
-
 export function discPosition(layout: Layout, index: number): Point {
   return layout.discs[index % layout.discs.length];
 }
