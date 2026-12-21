@@ -286,9 +286,15 @@ export function ModelTarget({
     [-1, -1, 0],
   ].map(([dx, dz, dy]) => {
     const [x, y] = project(pose, [
-      modelAt[0] + (dx * base.width) / 2,
-      modelAt[1] + dy * 3.1,
-      modelAt[2] + (dz * base.depth) / 2,
+      modelAt[0] +
+        (dx *
+          (dy
+            ? base.width * base.roomScale
+            : base.baseWidth * base.baseScale)) /
+          2,
+      modelAt[1] + dy * (base.top + base.tallest * base.roomScale),
+      modelAt[2] +
+        dz * (dy ? (base.depth * base.roomScale) / 2 : 1.45 * base.baseScale),
     ]);
     return [layout.width / 2 + x, layout.height / 2 + y];
   });

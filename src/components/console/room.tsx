@@ -287,6 +287,7 @@ export function Room({
       <Maquette
         focused={studio.view === "activity"}
         model={studio.model}
+        spin={studio.spin}
         active={
           studio.model.cells.find(
             (cell) => studio.highlight === "day-" + cell.day.date,

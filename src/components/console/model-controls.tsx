@@ -1,18 +1,14 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import { invalidate } from "@react-three/fiber";
 import { GITHUB_PROFILE, GITHUB_USER } from "@/lib/github";
-import {
-  contributions,
-  turnPage,
-  type Cell,
-  type Selection,
-  type ModelView,
-} from "./model-layout";
+import { contributions, type Cell, type ModelView } from "./model-layout";
 import type { Layout } from "./placement";
 import { hologramPoint, modelAt, project, shot } from "./views";
 import styles from "./console.module.css";
 
 export function ModelControls({
   model,
+  spin: spinRef,
   selected,
   switchView,
   layout,
@@ -20,28 +16,34 @@ export function ModelControls({
   highlight,
 }: {
   model: ModelView;
+  spin: React.RefObject<number>;
   selected?: Cell;
   switchView: () => void;
   layout: Layout;
-  change: (s: Selection) => void;
+  change: (day: string | null) => void;
   highlight: (name: string | null) => void;
 }) {
-  const { offset, limit, cells, frame: base, step } = model;
+  const { cells, frame, step } = model;
+  // During a drag only update Three. Reproject the day buttons on release.
+  const [rotation, setRotation] = useState(0);
+  const base = { ...frame, yaw: frame.yaw + (frame.city ? rotation : 0) };
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const pose = shot("activity", layout);
-  const start = useRef<{ x: number; y: number } | null>(null);
+  const start = useRef<{ x: number; y: number; from: number } | null>(null);
   const suppressClick = useRef(false);
   function panel(x: number, width: number, height: number, header = false) {
+    const scale = header ? 1 : base.baseScale;
     const [dx, dy] = project(pose, [
-      modelAt[0] + x,
-      modelAt[1] + (header ? base.header / Math.cos(pose.pitch) : base.panelY),
-      modelAt[2] + (header ? 0 : base.panelZ),
+      modelAt[0] + x * scale,
+      modelAt[1] +
+        (header ? base.header / Math.cos(pose.pitch) : base.panelY * scale),
+      modelAt[2] + (header ? 0 : base.panelZ * scale),
     ]);
     return {
       left: layout.width / 2 + dx,
       top: layout.height / 2 + dy,
-      width: Math.max(40, width * pose.unit),
-      height: Math.max(40, height * pose.unit),
+      width: Math.max(40, width * scale * pose.unit),
+      height: Math.max(40, height * scale * pose.unit),
       zIndex: 1000,
     };
   }
@@ -57,6 +59,8 @@ export function ModelControls({
     // Project the roof and both visible walls. Front buildings take priority
     // where their silhouettes overlap. Every day also has a flat grid target.
     const half = Math.min(step, base.rowStep) * 0.46;
+    const sx = Math.sin(base.yaw) < 0 ? -1 : 1;
+    const sz = Math.cos(base.yaw) < 0 ? -1 : 1;
     const corners = [
       [-1, -1, height],
       [1, -1, height],
@@ -65,7 +69,10 @@ export function ModelControls({
       [-1, 1, 0],
       [-1, -1, 0],
     ].map(([dx, dz, y]) =>
-      project(pose, hologramPoint(base, x + dx * half, y, z + dz * half)),
+      project(
+        pose,
+        hologramPoint(base, x + dx * half * sx, y, z + dz * half * sz),
+      ),
     );
     const xs = corners.map(([px]) => px),
       ys = corners.map(([, py]) => py);
@@ -82,14 +89,14 @@ export function ModelControls({
       height: Math.max(...ys) - top,
       clipPath: "polygon(" + polygon + ")",
       zIndex: Math.round(
-        400 + 100 * (z * Math.cos(base.yaw) - x * Math.sin(base.yaw)),
+        500 + 50 * (z * Math.cos(base.yaw) - x * Math.sin(base.yaw)),
       ),
     };
   }
   function glow(name: string) {
     return {
       onPointerEnter: (e: React.PointerEvent) => {
-        if (e.pointerType !== "touch") highlight(name);
+        if (e.pointerType !== "touch" && !e.buttons) highlight(name);
       },
       onPointerLeave: () => highlight(null),
       onFocus: (e: React.FocusEvent) => {
@@ -98,41 +105,53 @@ export function ModelControls({
       onBlur: () => highlight(null),
     };
   }
-  function shift(direction: 1 | -1) {
-    const next = turnPage(model, direction);
-    if (next.offset === offset) return;
+  function commitRotation(value: number) {
+    spinRef.current = Math.atan2(Math.sin(value), Math.cos(value));
+    setRotation(spinRef.current);
+    invalidate();
+  }
+  function rotate(direction: number) {
     highlight(null);
-    change(next);
+    commitRotation(rotation + (direction * Math.PI) / 12);
+  }
+  function finish() {
+    start.current = null;
+    if (suppressClick.current && base.city) commitRotation(spinRef.current);
   }
   return (
     <section
       className={styles.maquette}
       aria-label="GitHub activity"
+      data-spinnable={base.city || undefined}
       onPointerDown={(e) => {
-        if (e.isPrimary) {
-          start.current = { x: e.clientX, y: e.clientY };
+        if (e.isPrimary && e.button === 0) {
+          start.current = { x: e.clientX, y: e.clientY, from: rotation };
           suppressClick.current = false;
         }
       }}
       onPointerMove={(e) => {
         if (start.current === null || !e.buttons || !e.isPrimary) return;
+        const dx = e.clientX - start.current.x;
         if (
-          Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) >
-          12
-        ) {
-          suppressClick.current = true;
+          !suppressClick.current &&
+          Math.hypot(dx, e.clientY - start.current.y) < 6
+        )
+          return;
+        if (!suppressClick.current) {
           e.currentTarget.setPointerCapture(e.pointerId);
+          suppressClick.current = true;
+          highlight(null);
+        }
+        if (base.city) {
+          spinRef.current =
+            start.current.from + (dx * Math.PI) / (base.width * pose.unit);
+          invalidate();
         }
       }}
       onPointerUp={(e) => {
         if (!e.isPrimary || start.current === null) return;
-        const dx = e.clientX - start.current.x;
-        const dy = e.clientY - start.current.y;
-        start.current = null;
-        if (Math.abs(dx) > Math.max(32, Math.abs(dy))) {
-          suppressClick.current = true;
-          shift(dx > 0 ? 1 : -1);
-        } else if (
+        finish();
+        if (
           e.pointerType === "touch" &&
           !suppressClick.current &&
           e.target instanceof HTMLButtonElement
@@ -144,9 +163,8 @@ export function ModelControls({
           e.target.click();
         }
       }}
-      onPointerCancel={() => {
-        start.current = null;
-      }}
+      onPointerCancel={finish}
+      onDragStart={(e) => e.preventDefault()}
       onClickCapture={(e) => {
         if (suppressClick.current && e.detail !== 0) {
           e.preventDefault();
@@ -154,19 +172,21 @@ export function ModelControls({
         }
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget && selected)
-          change({ offset, day: null });
+        if (!suppressClick.current && e.target === e.currentTarget && selected)
+          change(null);
       }}
       onKeyDown={(e) => {
-        if (e.key === "PageUp" || e.key === "PageDown") {
+        if (base.city && (e.key === "PageUp" || e.key === "PageDown")) {
           e.preventDefault();
-          shift(e.key === "PageUp" ? 1 : -1);
+          rotate(e.key === "PageUp" ? -1 : 1);
         } else if (e.key === "Home" || e.key === "End") {
           e.preventDefault();
-          change({ offset: e.key === "Home" ? limit : 0, day: null });
+          buttons.current[e.key === "Home" ? 0 : cells.length - 1]?.focus({
+            preventScroll: true,
+          });
         } else if (e.key === "Escape" && selected) {
           e.preventDefault();
-          change({ offset, day: null });
+          change(null);
         }
       }}
     >
@@ -202,22 +222,20 @@ export function ModelControls({
               buttons.current[i + move]?.focus({ preventScroll: true });
           }}
           onClick={() =>
-            change({
-              offset,
-              day: selected?.day.date === day.date ? null : day.date,
-            })
+            change(selected?.day.date === day.date ? null : day.date)
           }
         />
       ))}
-      {limit > 0 &&
+      {base.city &&
         ([1, -1] as const).map((direction) => (
           <button
             key={direction}
-            aria-label={direction === 1 ? "Earlier days" : "Later days"}
-            disabled={direction === 1 ? offset === limit : offset === 0}
+            aria-label={
+              direction === 1 ? "Spin skyline left" : "Spin skyline right"
+            }
             style={panel(base.readoutX - direction * base.arrowX, 0.95, 0.92)}
-            {...glow("page-" + direction)}
-            onClick={() => shift(direction)}
+            {...glow("spin-" + direction)}
+            onClick={() => rotate(-direction)}
           />
         ))}
       <button
@@ -237,7 +255,12 @@ export function ModelControls({
             ? ", " + contributions(model.total) + " over the past year"
             : "")
         }
-        style={panel(0, base.width * 0.85, base.compact ? 1.6 : 0.85, true)}
+        style={panel(
+          0,
+          base.headerWidth * 0.85,
+          base.compact ? 2.1 : 1.3,
+          true,
+        )}
         {...glow("github-link")}
       />
       <output className="sr-only">

@@ -78,47 +78,55 @@ export type Shot = {
 };
 
 export const roomWidth = 54;
-export const modelAt: Point = [21.85, floor, 20.4];
+export const modelAt: Point = [21.48, floor, 20.4];
 
 // Coordinates relative to the projector. The calendar tilts towards the
 // viewer while the skyline sits horizontally over the lens.
-export const projectionPitch = 0.56;
-export function projectionPose(compact: boolean, skyline: number) {
-  const cityTop = compact ? 3.68 : 2.46,
-    gridTop = compact ? 4.56 : 3.32;
+export const projectionPitch = 0.48;
+export const waistHeight = metre * 0.96;
+export function projectionPose(compact: boolean, skyline: number, spin = 0) {
+  const gridTop = compact ? 6.12 : 6.25;
   return {
-    yaw: skyline * (compact ? 0.19 : 0.245),
+    yaw: skyline * ((compact ? 0.15 : 0.19) + spin),
     tilt: (1 - skyline) * (Math.PI / 2 - projectionPitch),
-    top: gridTop + skyline * (cityTop - gridTop),
+    top: gridTop + skyline * (waistHeight - gridTop),
   };
 }
+
 export function calendarFrame({ width: w, height: h }: Layout, city = false) {
-  const compact = w < 810 && w / h < 1.55;
-  const width = compact ? 7.2 : 9.2;
-  const gridWidth = width - (city ? 0.75 : 1.26);
-  const rowStep = city ? (compact ? 0.5 : 0.355) : compact ? 0.45 : 0.2;
-  const header = compact ? 7.7 : 5.63;
+  const compact = w / h < 1.05;
+  const width = compact ? 7.65 : 16;
+  const gridWidth = width - (city ? 0.62 : 1.3);
+  const rowStep = compact ? 0.27 : 0.33;
+  // Wrap weeks into two bands on a phone. Leave a gutter for month names.
+  const spacing = 7 * rowStep + (compact ? 0.73 : 0);
+  const bands = compact ? [-spacing / 2, spacing / 2] : [0];
+  const depth = spacing + 7 * rowStep * (bands.length - 1) + 1.4;
   return {
     compact,
     city,
     width,
     gridWidth,
-    header,
     rowStep,
+    bands,
+    depth,
+    header: compact ? 11.1 : 12.0,
+    headerWidth: compact ? 8.55 : 13.75,
+    baseWidth: compact ? 7.2 : 9.2,
+    baseScale: compact ? 1.17 : 1.1,
+    roomScale: compact ? 0.76 : 0.56,
     ...projectionPose(compact, Number(city)),
-    depth: rowStep * 7 + (compact ? 1.38 : 0.86),
-    left: -gridWidth / 2 + (city ? 0 : compact ? 0.31 : 0.18),
-    tallest: compact ? 2.98 : 2.52,
+    left: -gridWidth / 2 + (city ? 0 : 0.32),
+    tallest: compact ? 1.82 : 1.97,
     panelZ: 1.14,
     panelY: 0.53,
-    switchX: width / 2 - (compact ? 1 : 1.2),
+    switchX: compact ? 2.6 : 3.4,
     arrowX: compact ? 2.1 : 2.9,
     readoutX: compact ? -0.9 : -1.04,
     readoutWidth: compact ? 3.13 : 4.78,
     switchWidth: compact ? 1.48 : 1.74,
   };
 }
-
 // Heights measured parallel to the glass, relative to the floor at the lens.
 export function hologramPoint(
   frame: ReturnType<typeof calendarFrame>,
@@ -316,14 +324,14 @@ export function shot(view: View, l: Layout, pan = 0, angle = 0): Shot {
       const top = h < 540 ? 51 : 78;
       const bottom = h < 540 ? 60 : w <= 850 ? 126 : 92;
       const frame = calendarFrame(l);
-      const center = (frame.header - 0.46) / 2;
+      const center = (frame.header + (frame.compact ? 0.38 : 0.04)) / 2;
       return {
         focus: [modelAt[0], floor + center / Math.cos(projectionPitch), modelAt[2]],
         azimuth: 0,
         pitch: projectionPitch,
         unit: Math.min(
-          w / (frame.width + (frame.compact ? 1.28 : 0.95)),
-          Math.max(130, h - top - bottom) / (frame.header + 1.65),
+          w / (Math.hypot(frame.width,frame.depth) + 0.55),
+          Math.max(130, h - top - bottom) / (frame.header + (frame.compact ? 2.18 : 1.84)),
         ),
         dx: 0,
         dy: (top - bottom) / 2,
