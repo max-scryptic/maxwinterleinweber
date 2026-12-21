@@ -338,3 +338,9 @@ a bounding box:
 - **Size.** Only if it is not a whole standing figure. A bust scaled to 1.8 m
   tall is a very large bust; change `HEIGHT` in the scene to the real height of
   whatever the model actually shows.
+
+### Studio walk
+
+The walk uses [CMU subject 02, trial 01](https://github.com/AtelierCircle/CMU-MoCap-01-09/blob/master/02/02_01.bvh), converted to BVH by Bruce Hahne (cgspeed). The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+
+Download the raw BVH and run `node scripts/walk-cycle.mjs path/to/02_01.bvh` to rebuild the joint samples. The site uses those samples locally. See the [conversion notes and usage terms](https://github.com/AtelierCircle/CMU-MoCap-01-09/blob/master/CGSPEED.md) and [mirror license](./walk-license.txt).

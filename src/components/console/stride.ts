@@ -3,37 +3,69 @@ import {
   Float32BufferAttribute,
   MathUtils,
   Mesh,
+  Quaternion,
   Skeleton,
   SkinnedMesh,
   Uint16BufferAttribute,
   Vector3,
 } from "three";
-// The planted ankle travels backwards at the walking speed. The free foot
-// passes it on a lifted arc with matching velocity at heel strike and toe off.
-const stepLength = 4.5;
+import { cycle } from "./walk-cycle.mjs";
+
 const height = 12.6;
 const thigh = 0.235 * height;
 const shin = Math.hypot(0.21, 0.025) * height;
 const neutral = Math.atan2(0.025, 0.21);
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
+const mix = MathUtils.lerp;
 
-export function gait(phase: number, stride: number, seated: number) {
-  const swing = Math.sin(phase) * stride;
-  const weight = Math.cos(phase) * stride;
+// Sample by distance, so input, frame rate and the automatic routes all
+// share the same stride. The second leg is half a recording out of phase.
+function sample(t: number) {
+  const p = (t * cycle.length) / 2;
+  const index = Math.floor(p);
+  const next = cycle[(index + 1) % cycle.length];
+  return cycle[index % cycle.length].map((a, i) => mix(a, next[i], p - index));
+}
+
+export function gait(
+  phase: number,
+  stride: number,
+  seated: number,
+  cross = 0,
+  piano = 0,
+) {
+  const t = (phase / Math.PI) % 2;
+  const left = sample(t),
+    right = sample((t + 1) % 2);
   const fold = Math.sin(seated * Math.PI);
-  const lean = 0.032 * stride + 0.1 * seated + 0.29 * fold;
-  const drop = 0.06 * stride + 0.54 * weight * weight + 2.12 * seated;
-  const sway = 0.18 * swing;
-  function leg(side: number) {
-    const t = (phase / Math.PI + (side < 0 ? 1 : 0)) % 2;
-    const u = clamp(t - 1),
-      lift = Math.sin(u * Math.PI);
-    const travel = stepLength * (0.5 - t + 2 * u * u * (3 - 2 * u));
-    const z = -0.025 * height + stride * travel + 3.62 * seated;
-    const y = 0.445 * height - drop - stride * lift * lift * (0.84 - 0.28 * u);
+  const lean = 0.04 * stride + 0.1 * seated + 0.105 * piano + 0.29 * fold;
+  const sway = (left[4] - right[4]) * 0.043 * stride;
+  const rise = (left[3] + right[3]) * 0.034;
+  const twist = ((left[5] - right[5]) * 0.35 - (left[6] - right[6])) * stride;
+  const drop = (0.36 - rise) * stride + 2.12 * seated + 3.2 * cross;
+  function leg(side: number, data: number[], time: number) {
+    const [travel, lift, pitch, , , , , arm, elbow] = data;
+    // Keep the support foot fixed in world space during flat contact. Blend
+    // back to the capture for heel strike, toe off and the passing foot.
+    const contact =
+      MathUtils.smoothstep(time, 0, 0.17) *
+      (1 - MathUtils.smoothstep(time, 0.7, 1.14));
+    const toe = stride * pitch * 0.78 * (1 - contact);
+    const z =
+      mix(
+        -0.025 * height,
+        mix(0.22 + travel * 0.073, 2.02 - 4.5 * time, contact),
+        stride,
+      ) +
+      3.62 * seated;
+    const clearance = Math.max(
+      0,
+      lift * 0.075 * stride * (1 - contact),
+      1.39 * Math.sin(toe),
+      -0.45 * Math.sin(toe),
+    );
+    const y = 0.445 * height - drop - clearance;
     const length = Math.hypot(z, y);
-    // Cosine rule for the two segments. The scans have a slight natural
-    // bend at rest, which must be subtracted from the joint rotations.
     const hip =
       Math.atan2(-z, y) -
       Math.acos(
@@ -44,26 +76,41 @@ export function gait(phase: number, stride: number, seated: number) {
       );
     const knee =
       Math.acos(
-        Math.min(
+        MathUtils.clamp(
+          (length * length - thigh * thigh - shin * shin) / (2 * thigh * shin),
+          -1,
           1,
-          Math.max(
-            -1,
-            (length * length - thigh * thigh - shin * shin) /
-              (2 * thigh * shin),
-          ),
         ),
       ) - neutral;
-    const toe = stride * lift * (0.64 - 0.96 * u);
-    const arm = side * 0.25 * Math.cos(phase) * stride;
+    // Open the thighs, then fold the shins inwards at different depths so
+    // the ankles can cross. The arms settle toward the lap or the piano keys.
     return {
-      hip: hip - lean,
-      knee,
-      ankle: toe - hip - knee,
-      shoulder: arm + 0.09 * stride - 0.18 * seated - 0.31 * fold,
-      elbow: -0.21 * stride - Math.max(0, -arm) * 0.55 - 1.05 * seated,
+      hip: mix(hip, -1.59 + 0.02 * side, cross) - lean,
+      knee: mix(knee, 2.31 + side * 0.14, cross),
+      ankle: mix(toe - hip - knee, 0.18, cross),
+      open: side * 0.71 * cross,
+      roll: side * 1.65 * cross,
+      shoulder:
+        (arm * 0.91 + 0.04) * stride -
+        0.18 * seated -
+        0.31 * fold -
+        0.74 * piano +
+        0.29 * cross,
+      elbow:
+        (elbow + 0.31) * 0.52 * stride -
+        1.05 * seated +
+        0.44 * piano -
+        0.27 * cross,
     };
   }
-  return { lean, drop, sway, legs: [leg(-1), leg(1)] };
+  return {
+    lean,
+    drop,
+    sway,
+    twist,
+    motion: stride + seated,
+    legs: [leg(-1, right, (t + 1) % 2), leg(1, left, t)],
+  };
 }
 
 // Both captures are single meshes in a standing pose. Build a small skeleton
@@ -86,11 +133,13 @@ export function rigScan(source: Mesh, yaw: number) {
     bones.push(bone);
     return bone;
   }
-  const legs = Array.from({ length: 2 }, () => {
+  const legs = Array.from({ length: 2 }, (_, i) => {
     const hip = joint(root, 0, -0.02);
+    hip.position.addScaledVector(axis, (i ? 1 : -1) * 0.053 * height);
     const knee = joint(hip, -0.235, 0);
     const ankle = joint(knee, -0.21, -0.025);
     const arm = joint(root, 0.295, -0.02);
+    arm.position.addScaledVector(axis, (i ? 1 : -1) * 0.132 * height);
     const elbow = joint(arm, -0.174, 0);
     return { hip, knee, ankle, arm, elbow };
   });
@@ -146,15 +195,25 @@ export function rigScan(source: Mesh, yaw: number) {
   mesh.castShadow = true;
   source.parent!.add(mesh);
   source.removeFromParent();
+  // The scans have different resting wrist positions. Account for the bend
+  // already captured in the sleeves before adding motion from the clip.
+  const forearm = yaw === Math.PI ? [0.06, 0.55] : [0.22, 0.4];
+  const rotation = new Quaternion();
   return {
     pose(frame: ReturnType<typeof gait>) {
       legs.forEach(({ hip, knee, ankle, arm, elbow }, i) => {
         const angles = frame.legs[i];
-        hip.quaternion.setFromAxisAngle(axis, angles.hip);
+        hip.quaternion
+          .setFromAxisAngle(up, angles.open - frame.twist)
+          .multiply(rotation.setFromAxisAngle(axis, angles.hip))
+          .multiply(rotation.setFromAxisAngle(up, angles.roll));
         knee.quaternion.setFromAxisAngle(axis, angles.knee);
         ankle.quaternion.setFromAxisAngle(axis, angles.ankle);
         arm.quaternion.setFromAxisAngle(axis, angles.shoulder);
-        elbow.quaternion.setFromAxisAngle(axis, angles.elbow);
+        elbow.quaternion.setFromAxisAngle(
+          axis,
+          angles.elbow + frame.motion * forearm[i],
+        );
       });
     },
     dispose() {

@@ -244,6 +244,7 @@ for x in [-.064, 0, .064]:
     box(x, -.055, .126, .04, .076, .021, brass, .01)
 
 # Tufted concert bench.
+stage = "bench"
 box(0, -.445, .41, .632, .364, .087, black, .01)
 box(0, -.445, .461, .645, .373, .046, leather, .013)
 # A single leather cushion pulled down into the button wells.

@@ -23,6 +23,7 @@ import {
   type ModelView,
   type Cell,
 } from "./model-layout";
+import type { Walker } from "./walking";
 import { towers } from "./miniatures";
 
 const mint = "#72ffcd",
@@ -525,12 +526,14 @@ export function Maquette({
   model,
   active,
   focused,
+  walker,
   spin,
 }: {
   spin: RefObject<number>;
   model: ModelView;
   active?: Cell;
   focused: boolean;
+  walker: Walker | null;
 }) {
   const { frame: f, step } = model;
   const surface = useMap(useMemo(() => streets(model), [model]));
@@ -582,9 +585,11 @@ export function Maquette({
             0,
             1,
           );
-    lift.current = advance(lift.current, focused, 0.85);
+    // At full size the projection would cut across the approach path.
+    const expand = focused && !walker?.approaching;
+    lift.current = advance(lift.current, expand, 0.85);
     skyline.current = advance(skyline.current, f.city, 0.42);
-    if (lift.current !== Number(focused) || skyline.current !== Number(f.city))
+    if (lift.current !== Number(expand) || skyline.current !== Number(f.city))
       invalidate();
     const ease = MathUtils.smoothstep(lift.current, 0, 1);
     const turn = MathUtils.smoothstep(skyline.current, 0, 1);

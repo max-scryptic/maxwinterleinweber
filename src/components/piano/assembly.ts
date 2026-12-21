@@ -9,6 +9,7 @@ const stages = [
   ["keyboard", 0.39, 0.53, 0, 0.07, 0.72],
   ["case", 0.51, 0.68, 0, 0.84, 0],
   ["finish", 0.65, 0.79, 0, 0, 0.36],
+  ["bench", 0.65, 0.79, 0, 0, 0.36],
   ["prop", 0.76, 0.88, 0.57, 0.32, 0],
   ["lid", 0.85, 1, -0.24, 0.38, 0],
 ] as const;
@@ -30,7 +31,10 @@ export function assembly(model: THREE.Group, scene: THREE.Object3D) {
   scene.add(guide);
 
   const parts = stages.map(([name, start, end, x, y, z]) => {
-    const part = model.getObjectByName(name)!;
+    const part = model.getObjectByName(name);
+    // In Character mode the bench is independent of the savings animation.
+    if (!part && name === "bench") return () => {};
+    if (!part) throw new Error("Missing piano part " + name);
     const seated = part.position.clone();
     const offset = new THREE.Vector3(x, y, z);
     // Isolate the short entrance fade from other parts sharing this finish.

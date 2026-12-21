@@ -286,6 +286,7 @@ export function Room({
       <Window studio={studio} layout={layout} />
       <Maquette
         focused={studio.view === "activity"}
+        walker={studio.walker}
         model={studio.model}
         spin={studio.spin}
         active={
