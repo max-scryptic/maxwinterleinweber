@@ -37,6 +37,7 @@ import {
   floor,
   calendarFrame,
   hologramPoint,
+  projectionPose,
   windowFrame,
   studioWindow,
   television,
@@ -87,11 +88,11 @@ test("the grand stands on the rug and clears the walls and desk", async () => {
   assert.equal(modelAt[1], floor);
   for (const [w, h] of screens) {
     const base = calendarFrame(arrangement(w, h));
-    assert.ok(modelAt[0] + base.width / 2 < right);
-    assert.ok(modelAt[2] - base.depth / 2 > bounds.max.z);
+    assert.ok(modelAt[0] + (base.baseWidth * base.baseScale) / 2 < right);
+    assert.ok(modelAt[2] - 1.45 * base.baseScale > bounds.max.z);
     // Nearest corner projects beyond the 13.9 unit wide piano rug.
-    const x = modelAt[0] - base.width / 2 - grandAt[0],
-      z = modelAt[2] - base.depth / 2 - grandAt[2];
+    const x = modelAt[0] - (base.baseWidth * base.baseScale) / 2 - grandAt[0],
+      z = modelAt[2] - 1.45 * base.baseScale - grandAt[2];
     assert.ok(x * Math.cos(grandYaw) - z * Math.sin(grandYaw) > 13.9 / 2);
     assert.ok(bounds.min.x > arrangement(w, h).shelfX + 0.11);
   }
@@ -271,9 +272,9 @@ test("panning the room fully right leaves space beside the model", () => {
     const base = calendarFrame(arrangement(w, h));
     const pan = Math.max(0, (pose.unit * roomWidth - w) / 2);
     const [x] = project(pose, [
-      modelAt[0] + base.width / 2,
+      modelAt[0] + (base.baseWidth * base.baseScale) / 2,
       floor,
-      modelAt[2] + base.depth / 2,
+      modelAt[2] + 1.45 * base.baseScale,
     ]);
     assert.ok(x - pan < w / 2 - 6);
   }
@@ -293,22 +294,44 @@ test("the projector, skyline, calendar and profile link clear the navigation", (
     for (const city of [true, false]) {
       const f = calendarFrame(layout, city);
       for (const sign of [-1, 1]) {
-        check([modelAt[0] + (sign * f.width) / 2, floor, modelAt[2] + 1.45]);
+        check([
+          modelAt[0] + (sign * f.baseWidth * f.baseScale) / 2,
+          floor,
+          modelAt[2] + 1.45 * f.baseScale,
+        ]);
         check([
           modelAt[0],
           floor + f.header / Math.cos(pose.pitch),
           modelAt[2],
         ]);
-        for (const end of [-1, 1]) {
-          check(hologramPoint(f, (sign * f.width) / 2, 0, (end * f.depth) / 2));
-          check(
-            hologramPoint(
-              f,
-              (sign * f.gridWidth) / 2,
-              city ? f.tallest : f.rowStep,
-              end * 3.5 * f.rowStep,
-            ),
-          );
+        for (let i = 0; i < (city ? 36 : 1); i++) {
+          const rotated = {
+            ...f,
+            ...projectionPose(f.compact, Number(city), (i * Math.PI) / 18),
+          };
+          if (city) {
+            assert.equal(rotated.tilt, 0);
+            assert.equal(rotated.top, f.top);
+            assert.ok(f.top >= metre * 0.9 && f.top <= metre * 1.05);
+          }
+          for (const end of [-1, 1]) {
+            check(
+              hologramPoint(
+                rotated,
+                (sign * f.width) / 2,
+                0,
+                (end * f.depth) / 2,
+              ),
+            );
+            check(
+              hologramPoint(
+                rotated,
+                (sign * f.gridWidth) / 2,
+                city ? f.tallest : f.rowStep,
+                end * (3.5 * f.rowStep + Math.abs(f.bands[0])),
+              ),
+            );
+          }
         }
       }
     }

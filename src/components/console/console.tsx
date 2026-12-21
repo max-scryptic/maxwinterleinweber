@@ -13,12 +13,7 @@ import {
   X,
 } from "lucide-react";
 import Scene from "./scene";
-import {
-  calendarRange,
-  visibleOffset,
-  modelView,
-  type Selection,
-} from "./model-layout";
+import { modelView } from "./model-layout";
 import { ModelControls } from "./model-controls";
 import { VideoControls } from "./video-controls";
 import { Spinner } from "../ui/spinner";
@@ -94,8 +89,11 @@ function Screen({
     // Fade the entire live surface in one pass. Keep the final frame
     // transparent until unmount so the iframe cannot flash back on exit.
     const animation = dialog.current!.animate(
-      [{ opacity: 1 }, { opacity: 0, transform: "scaleY(0.94)" }],
-      { duration: 260, fill: "forwards", easing: "ease-in-out" },
+      [
+        { opacity: 1, clipPath: "inset(0% 0)" },
+        { opacity: 0, clipPath: "inset(50% 0)" },
+      ],
+      { duration: 350, fill: "forwards", easing: "ease-in-out" },
     );
     animation.onfinish = onDissolved;
     return () => animation.cancel();
@@ -160,10 +158,8 @@ export function Console({
   const [arrived, setArrived] = useState<View>("room");
   const atModel = view === "activity" && arrived === view;
   const [city, setCity] = useState(true);
-  const [selection, setSelection] = useState<Selection>({
-    offset: 0,
-    day: null,
-  });
+  const [selection, setSelection] = useState<string | null>(null);
+  const spin = useRef(0);
   const [preview, scrub] = useState<number | null>(null);
   const [pan, setPan] = useState<number | null>(null);
   const [angle, setAngle] = useState(0);
@@ -200,15 +196,11 @@ export function Console({
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const [layout, setLayout] = useState(() => arrangement(1, 1));
   // Pinning a day changes the display without rebuilding the board texture or geometry.
-  const range = useMemo(
-    () => calendarRange(days, calendarFrame(layout, city)),
+  const model = useMemo(
+    () => modelView(days, calendarFrame(layout, city)),
     [days, layout, city],
   );
-  const offset = visibleOffset(range, selection);
-  const model = useMemo(() => modelView(range, offset), [range, offset]);
-  const selectedDay = model.cells.find(
-    (cell) => cell.day.date === selection.day,
-  );
+  const selectedDay = model.cells.find((cell) => cell.day.date === selection);
   const [hover, setHover] = useState<number | null>(null);
   const busy = stage !== "idle";
   const inserted = busy && stage !== "ejecting";
@@ -352,13 +344,15 @@ export function Console({
       setHover(null);
       scrub(null);
       if (!isScan(next)) setAngle(0);
-      if (next !== "activity") {
+      if (next === "activity") {
+        if (view !== next) spin.current = 0;
+      } else {
         setCity(true);
-        setSelection((s) => (s.day === null ? s : { ...s, day: null }));
+        setSelection(null);
       }
       setView(next);
     },
-    [busy],
+    [busy, view],
   );
   // Keep the camera and the live picture in place until the CRT has cooled.
   const go = useCallback(
@@ -542,6 +536,7 @@ export function Console({
               <Scene
                 studio={{
                   model,
+                  spin,
                   selectedDay,
                   channel,
                   tvMode: tv.mode,
@@ -752,6 +747,7 @@ export function Console({
         <ModelControls
           model={model}
           selected={selectedDay}
+          spin={spin}
           switchView={() => {
             setGlow(null);
             setCity(!city);

@@ -43,7 +43,7 @@ function Heading({
   ink: RefObject<MeshBasicMaterial | null>;
 }) {
   const { frame: f, total, cells } = model;
-  const { compact, width, header } = f;
+  const { compact, headerWidth: width, header } = f;
   const available = cells.length > 0;
   const map = useMap(
     useMemo(
@@ -108,7 +108,7 @@ function Heading({
       rotation={[-projectionPitch, 0, 0]}
     >
       <planeGeometry args={[width, (width * (compact ? 400 : 168)) / 1536]} />
-      <meshBasicMaterial ref={ink} map={map} transparent depthWrite={false} />
+      <meshBasicMaterial ref={ink} map={map} transparent alphaTest={0.025} />
     </mesh>
   );
 }
@@ -133,15 +133,18 @@ function streets(model: ModelView) {
     );
     c.fill();
     c.stroke();
-    c.strokeStyle = "#41d4ff59";
-    c.lineWidth = 0.009;
-    for (let i = 0; i <= model.columns; i++) {
-      c.fillStyle = i % 4 === 0 ? "#43fce072" : "#42caff45";
-      c.fillRect(left + i * step - 0.005, -3.5 * rowStep, 0.01, 7 * rowStep);
-    }
-    for (let j = 0; j <= 7; j++) {
-      c.fillStyle = "#45e3f254";
-      c.fillRect(left, (j - 3.5) * rowStep - 0.005, f.gridWidth, 0.01);
+    for (const z of f.bands) {
+      c.save();
+      c.translate(0, z);
+      for (let i = 0; i <= model.columns; i++) {
+        c.fillStyle = i % 4 === 0 ? "#43fce072" : "#42caff45";
+        c.fillRect(left + i * step - 0.005, -3.5 * rowStep, 0.01, 7 * rowStep);
+      }
+      for (let j = 0; j <= 7; j++) {
+        c.fillStyle = "#45e3f254";
+        c.fillRect(left, (j - 3.5) * rowStep - 0.005, f.gridWidth, 0.01);
+      }
+      c.restore();
     }
     c.fillStyle = mint;
     for (const x of [-1, 1])
@@ -162,22 +165,23 @@ function streets(model: ModelView) {
     if (!model.cells.length) return;
     c.fillStyle = ice;
     c.textBaseline = "middle";
-    const size = compact ? 0.25 : 0.156;
+    const size = compact ? 0.24 : 0.275;
     c.font = "bold " + size + "px monospace";
-    for (const { column, name } of months) {
+    for (const { column, name, band } of months) {
+      const center = f.bands[band];
       const x = Math.min(left + step * column, width / 2 - size * 2.7);
       c.fillRect(
         x,
-        (city ? 1 : -1) * (rowStep * 3.5 + 0.04),
+        center + (city ? 1 : -1) * (rowStep * 3.5 + 0.04),
         0.025,
         city ? 0.072 : -0.072,
       );
       c.save();
       c.translate(
         x,
-        (city ? 1 : -1) * (rowStep * 3.5 + (compact ? 0.35 : 0.24)),
+        center + (city ? 1 : -1) * (rowStep * 3.5 + (compact ? 0.34 : 0.365)),
       );
-      if (city) c.scale(1, 1.56);
+      if (city) c.scale(1, 1.84);
       c.fillText(name, 0, 0);
       c.restore();
     }
@@ -188,9 +192,10 @@ function streets(model: ModelView) {
         [0, "Wed"],
         [2, "Fri"],
       ] as const) {
-        c.fillText(day, left - 0.095, row * rowStep);
+        for (const center of f.bands)
+          c.fillText(day, left - 0.095, center + row * rowStep);
       }
-      const z = depth / 2 - (compact ? 0.36 : 0.24);
+      const z = depth / 2 - 0.34;
       c.fillText("Less", -size * 3.6, z);
       c.textAlign = "left";
       c.fillText("More", size * 3.6, z);
@@ -205,8 +210,8 @@ function streets(model: ModelView) {
 }
 
 function Projector({ model, active }: { model: ModelView; active?: Cell }) {
-  const { frame: f, limit, offset, cells } = model;
-  const { width, compact, city } = f;
+  const { frame: f, cells } = model;
+  const { baseWidth: width, compact, city } = f;
   const first = cells[0],
     last = cells.at(-1);
   const display = useMap(
@@ -344,11 +349,11 @@ function Projector({ model, active }: { model: ModelView; active?: Cell }) {
           <meshBasicMaterial map={display} />
         </mesh>
         {([1, -1] as const).map((dir) => {
-          const enabled = dir === 1 ? offset < limit : offset > 0;
+          const enabled = city;
           return (
             <group
               key={dir}
-              name={"page-" + dir}
+              name={"spin-" + dir}
               position={[f.readoutX - dir * f.arrowX, 0, 0]}
             >
               <Block
@@ -466,7 +471,7 @@ function Lens({
       </mesh>
       <group ref={beam}>
         <mesh>
-          <cylinderGeometry args={[f.width * 0.45, 0.67, 1, 64, 1, true]} />
+          <cylinderGeometry args={[f.baseWidth * 0.45, 0.67, 1, 64, 1, true]} />
           <meshBasicMaterial
             map={fan}
             side={DoubleSide}
@@ -486,7 +491,7 @@ function Lens({
         />
       </mesh>
       <mesh position={[0, -0.77, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[f.width * 1.55, 7]} />
+        <planeGeometry args={[f.baseWidth * 1.55, 7]} />
         <meshBasicMaterial
           map={halo}
           transparent
@@ -505,7 +510,9 @@ export function Maquette({
   model,
   active,
   focused,
+  spin,
 }: {
+  spin: RefObject<number>;
   model: ModelView;
   active?: Cell;
   focused: boolean;
@@ -527,7 +534,7 @@ export function Maquette({
         art(256, 256, (c) => {
           const g = c.createRadialGradient(128, 128, 0, 128, 128, 128);
           g.addColorStop(0, "#02172de6");
-          g.addColorStop(0.55, "#060f26ac");
+          g.addColorStop(0.55, "#060f26be");
           g.addColorStop(1, "#060f2600");
           c.fillStyle = g;
           c.fillRect(0, 0, 256, 256);
@@ -582,17 +589,16 @@ export function Maquette({
       invalidate();
     const ease = MathUtils.smoothstep(lift.current, 0, 1);
     const turn = MathUtils.smoothstep(skyline.current, 0, 1);
-    const pose = projectionPose(f.compact, turn);
-    const scale = 0.69 + 0.31 * ease;
+    const pose = projectionPose(f.compact, turn, spin.current * ease);
+    const scale = MathUtils.lerp(f.roomScale, 1, ease);
     air.current.scale.setScalar(scale);
     air.current.rotation.set(pose.tilt, pose.yaw, 0);
-    air.current.position.y = pose.top * (0.67 + 0.33 * ease);
-    city.current.scale.y = f.city
-      ? (0.45 + 0.55 * ease) * (0.04 + 0.96 * turn)
-      : 1;
+    air.current.position.y = pose.top;
+    city.current.scale.y = f.city ? 0.04 + 0.96 * turn : 1;
     // Keep the light attached to the lens while the projection lifts and turns.
-    const height = air.current.position.y - 0.87;
-    beam.current.scale.set(scale, height, 0.29 * scale);
+    const height = air.current.position.y / f.baseScale - 0.87;
+    beam.current.scale.set(scale, height, 0.22 * scale);
+    beam.current.rotation.y = pose.yaw;
     beam.current.position.y = height / 2 + 0.08;
     ink.current.opacity = MathUtils.smoothstep(lift.current, 0.5, 1);
     shade.current.opacity = ease;
@@ -620,11 +626,11 @@ export function Maquette({
     <group position={modelAt}>
       <Heading model={model} ink={ink} />
       <mesh
-        position={[0, 3, -3.65]}
+        position={[0, 4, -7.25]}
         rotation={[-projectionPitch, 0, 0]}
         renderOrder={-1}
       >
-        <planeGeometry args={[f.width * 2.5, 9.5]} />
+        <planeGeometry args={[f.width * 3.1, 22]} />
         <meshBasicMaterial
           ref={shade}
           transparent
@@ -633,8 +639,10 @@ export function Maquette({
         />
       </mesh>
       <group name="maquette">
-        <Projector model={model} active={active} />
-        <Lens frame={f} beam={beam} />
+        <group scale={f.baseScale}>
+          <Projector model={model} active={active} />
+          <Lens frame={f} beam={beam} />
+        </group>
         <group ref={air}>
           <mesh rotation={[-Math.PI / 2, 0, 0]}>
             <planeGeometry args={[f.width, f.depth]} />

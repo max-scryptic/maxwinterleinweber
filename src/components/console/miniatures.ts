@@ -48,7 +48,7 @@ export function towers({ cells, step, frame }: ModelView) {
       block(peak - 0.021, peak, size * 0.64, beacon, true);
       if (mast) block(peak, height, 0.017, beacon, true);
     }
-    // Two lit facades. Occasional dark windows break up the bands.
+    // Light all four facades for a full spin. Occasional dark windows break up the bands.
     for (let level = 1; level * 0.084 < cap - 0.055; level++) {
       for (let lane = 0; lane < 3; lane++) {
         if ((seed + level * 13 + lane * 7) % 11 < 3) continue;
@@ -56,7 +56,7 @@ export function towers({ cells, step, frame }: ModelView) {
         const b = a + size * (seed % 4 === 0 ? 0.26 : 0.16);
         const y = level * 0.084;
         const edge = size / 2 + 0.002;
-        for (const face of [0, 1]) {
+        for (const face of [0, 1, 2, 3]) {
           const shade = (seed + level * 7 + lane + face) % 4 ? 0.52 : 1;
           for (const [u, v] of [
             [a, y],
@@ -66,8 +66,10 @@ export function towers({ cells, step, frame }: ModelView) {
             [b, y + 0.031],
             [a, y + 0.031],
           ]) {
-            if (face) vertices.push(x - edge, v, z + u);
-            else vertices.push(x + u, v, z + edge);
+            if (face === 0) vertices.push(x + u, v, z + edge);
+            else if (face === 1) vertices.push(x - edge, v, z + u);
+            else if (face === 2) vertices.push(x - u, v, z - edge);
+            else vertices.push(x + edge, v, z - u);
             colors.push(roof.r * shade, roof.g * shade, roof.b * shade);
           }
         }

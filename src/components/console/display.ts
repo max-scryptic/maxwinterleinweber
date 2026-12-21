@@ -21,25 +21,32 @@ export const monitorFragment = `
   uniform float loaderScale;
 
   void main() {
-    float dock = smoothstep(0., .35, transfer);
-    float scale = mix(1., loaderScale, smoothstep(.15, .95, transfer));
-    vec2 pixel = floor((screenUV - .5) * vec2(256., 144.) / scale) + vec2(128.5, 72.5);
-    // Scryptic's two offset semicircles in the mark's 24-unit coordinates.
-    vec2 logo = mix(center, vec2(128., 81.), dock);
-    vec2 p = (pixel - logo) * .4;
-    float upper = max(length(p - vec2(-2., 1.)) - 8.5, 1. - p.y);
-    float lower = max(length(p - vec2(2., -1.)) - 8.5, 1. + p.y);
-    float d = min(upper, lower);
+    vec2 pixel = floor(screenUV * vec2(256., 144.)) + .5;
     vec3 mint = vec3(.24, .96, .75);
     vec3 color = texture2D(glass, screenUV).rgb * .56;
-    color += mix(tint, mint, dock) * (.17 * exp(-max(d, 0.) * .48) + 1. - step(0., d));
 
-    // The same pixel bar fills as the camera moves in and drains on exit.
-    vec2 bar = pixel - vec2(86., 42.);
+    // Collapse standby to a scan line without moving or scaling the mark.
+    // The cartridge timeline runs backwards on eject, including the wipe.
+    float distanceY = abs(pixel.y - 72.);
+    if (transfer < .2) {
+      vec2 p = (pixel - center) * .4;
+      float upper = max(length(p - vec2(-2., 1.)) - 8.5, 1. - p.y);
+      float lower = max(length(p - vec2(2., -1.)) - 8.5, 1. + p.y);
+      float d = min(upper, lower);
+      float edge = 76. * (1. - smoothstep(0., .2, transfer));
+      color += tint * (.17 * exp(-max(d, 0.) * .48) + 1. - step(0., d))
+        * (1. - smoothstep(edge, edge + 2., distanceY));
+      color += mint * .26 * exp(-abs(distanceY - edge) * .85);
+    }
+    float pulse = smoothstep(.12, .2, transfer) * (1. - smoothstep(.2, .34, transfer));
+    color += mint * pulse * exp(-distanceY * .8);
+
+    // Only the centered progress bar needs to compensate for the camera crop.
+    vec2 bar = floor((screenUV - .5) * vec2(256., 144.) / loaderScale) + vec2(42.5, 3.5);
     if (bar.x >= 0. && bar.x < 84. && bar.y >= 0. && bar.y < 6.) {
       float segment = floor(bar.x / 7.);
-      float filled = step(segment + .5, 12. * smoothstep(.25, 1., transfer));
-      if (mod(bar.x, 7.) < 6.) color += mint * mix(.09, .9, filled) * dock;
+      float filled = step(segment + .5, 12. * smoothstep(.28, .98, transfer));
+      if (mod(bar.x, 7.) < 6.) color += mint * mix(.09, .9, filled) * smoothstep(.2, .34, transfer);
     }
     color *= .88 + .12 * mod(floor(pixel.y), 2.);
     gl_FragColor = vec4(color, 1.);

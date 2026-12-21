@@ -18,6 +18,7 @@ export function Cord({ points }: { points: Point[] }) {
 
 export type StudioState = {
   model: ModelView;
+  spin: React.RefObject<number>;
   selectedDay?: Cell;
   channel: number;
   tvMode: TvState["mode"];
