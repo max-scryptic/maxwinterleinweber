@@ -95,6 +95,10 @@ export const modelAt: Point = [19.35, floor, 25.8];
 export const walkSpace = {
   start: maxAt,
   tv: television.at,
+  tvYaw: television.yaw,
+  grandAt,
+  grandYaw,
+  metre,
   lens: modelAt,
   lamp: floorLamp,
 };

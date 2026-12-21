@@ -66,6 +66,27 @@ function Max({
         mesh.castShadow = true;
         // Opacity belongs to this instance, never to the cached scan.
         mesh.material = mesh.material.clone();
+        const coverage = { value: 1 };
+        mesh.material.userData.coverage = coverage;
+        mesh.material.onBeforeCompile = (shader: {
+          uniforms: Record<string, unknown>;
+          fragmentShader: string;
+        }) => {
+          shader.uniforms.coverage = coverage;
+          shader.fragmentShader =
+            "uniform float coverage;\n" +
+            shader.fragmentShader.replace(
+              "#include <alphatest_fragment>",
+              `
+            #include <alphatest_fragment>
+            if (coverage < 1.0) {
+              vec2 block = floor(gl_FragCoord.xy / 3.0);
+              float noise = fract(52.982 * fract(dot(block, vec2(0.06711,0.00584))));
+              if (noise >= coverage) discard;
+            }
+          `,
+            );
+        };
       }
     });
     const mesh = copy.getObjectByProperty("isMesh", true);
@@ -75,10 +96,18 @@ function Max({
   useFrame(() => {
     const walk = studio.walker;
     if (!body.current) return;
-    const frame = walk && gait(walk.phase, walk.stride, walk.seated);
+    const frame =
+      walk &&
+      gait(
+        walk.phase,
+        walk.stride,
+        walk.seated,
+        walk.crossLegged,
+        walk.playingPiano,
+      );
     const { drop, lean, sway } = frame ?? { drop: 0, lean: 0, sway: 0 };
     if (frame) rig?.pose(frame);
-    body.current.rotation.set(lean, 0, 0);
+    body.current.rotation.set(lean, frame?.twist ?? 0, 0, "YXZ");
     body.current.position.set(sway, -drop, 0);
   });
   useEffect(() => () => rig?.dispose(), [rig]);
@@ -102,14 +131,30 @@ function Max({
   );
 }
 
-function Grand({ progress }: { progress: number }) {
+function Grand({
+  progress,
+  walker,
+}: {
+  progress: number;
+  walker: Walker | null;
+}) {
   const { scene } = useGLTF("/piano/grand.glb");
   const gl = useThree((state) => state.gl);
   const invalidate = useThree((state) => state.invalidate);
-  const { group, build } = useMemo(() => {
+  const manual = !!walker;
+  const { group, build, bench, home } = useMemo(() => {
     const group = new Group();
     const copy = scene.clone();
     group.add(copy);
+    const bench = manual ? copy.getObjectByName("bench") : undefined;
+    // Move the actual bench, including the cushion and legs, outside both
+    // the assembly animation and its translucent guide while it is in use.
+    if (bench) {
+      bench.traverse((mesh) => {
+        if (mesh instanceof Mesh) mesh.material = mesh.material.clone();
+      });
+      group.add(bench);
+    }
     const build = assembly(copy, group);
     copy.traverse((mesh) => {
       if (mesh instanceof Mesh) {
@@ -117,8 +162,11 @@ function Grand({ progress }: { progress: number }) {
         mesh.receiveShadow = true;
       }
     });
-    return { group, build };
-  }, [scene]);
+    return { group, build, bench, home: bench?.position.z ?? 0 };
+  }, [scene, manual]);
+  useFrame(() => {
+    if (bench) bench.position.setZ(home + (walker?.benchOffset ?? 0) / metre);
+  });
   useLayoutEffect(() => {
     const environment = reflections(gl);
     group.traverse((mesh) => {
@@ -326,7 +374,10 @@ export function Interior({
       <Decor floorLight={studio.floorLight} />
       <MusicStand layout={layout} view={studio.view} preview={studio.preview} />
 
-      <Grand progress={assemblyProgress(studio.preview)} />
+      <Grand
+        walker={studio.walker}
+        progress={assemblyProgress(studio.preview)}
+      />
     </>
   );
 }

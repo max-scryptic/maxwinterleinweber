@@ -303,14 +303,21 @@ const { lerp } = MathUtils;
 
 // The visitor and seat share the desk fade in mouse mode. While walking,
 // only the visitor needs to clear the camera at other stations.
-function fade(group: Group | null, opacity: number, desk = 0) {
+function fade(group: Group | null, opacity: number, desk = 0, coverage = 1) {
   if (!group) return;
-  group.visible = opacity > 0;
+  group.visible = opacity > 0 && coverage > 0;
   group.traverse((mesh) => {
     if (!(mesh instanceof Mesh)) return;
     const material = mesh.material;
+    const pixels = material.userData.coverage;
+    if (pixels) {
+      pixels.value = coverage;
+      mesh.castShadow = coverage > 0.5;
+    }
     material.opacity =
-      opacity * lerp(1, material.side === DoubleSide ? 0.1 : 0.19, desk);
+      (pixels ? 1 : coverage) *
+      opacity *
+      lerp(1, material.side === DoubleSide ? 0.1 : 0.19, desk);
     const faded = material.opacity < 1;
     // Leave the transparent badge art and contact shadows alone.
     if (
@@ -342,6 +349,8 @@ function Hardware({
   useEffect(() => walker?.onMove(wake), [walker, wake]);
   const journey = useRef({
     walking: false,
+    returning: false,
+    coverage: 1,
     pendingArrival: false,
     visibility: 1,
     startVisibility: 1,
@@ -439,7 +448,13 @@ function Hardware({
     const portrait =
       isScan(studio.view) || studio.view === "about" || studio.view === "badge";
     if (trip.view !== studio.view || trip.walking !== !!walker) {
-      if (trip.view !== studio.view) walker?.approach(studio.view, trip.view);
+      if (trip.view !== studio.view) walker?.approach(studio.view);
+      const old = actor.current?.position;
+      trip.returning =
+        !!old &&
+        trip.walking &&
+        !walker &&
+        Math.hypot(old.x - maxAt[0], old.z - maxAt[2]) > 0.1;
       trip.pendingArrival = true;
       trip.walking = !!walker;
       trip.startTurn = trip.turn;
@@ -471,7 +486,7 @@ function Hardware({
       exploring &&
       trip.time === 1 &&
       walker.sitting &&
-      walker.stand(still ? 2 : dt);
+      walker.stand(still ? Infinity : dt);
     const goal = exploring
       ? walker.follow(layout)
       : shot(studio.view, layout, studio.pan, studio.angle);
@@ -481,31 +496,48 @@ function Hardware({
     }
     const ease = smooth(trip.time, 0, 1);
     const desk = lerp(trip.startDesk, Number(atDesk), ease);
+    // Clear the seated silhouette before the orbit starts at 0.4, then
+    // restore it only after the lens has cleared the chair on eject.
+    const hide = walker ? smooth(t, 0.14, 0.37) : zoom;
     if (actor.current) {
       trip.turn = lerp(trip.startTurn, Number(!!walker && !portrait), ease);
       const yaw = walker
         ? MathUtils.euclideanModulo(walker.yaw + 0.27 + Math.PI, 2 * Math.PI) -
           Math.PI
         : 0;
-      actor.current.rotation.y = yaw * trip.turn;
-      actor.current.position.set(
-        walker?.x ?? maxAt[0],
-        0,
-        walker?.z ?? maxAt[2],
-      );
+      // Dissolve in place, relocate while fully hidden, then rebuild at home.
+      const coverage = trip.returning
+        ? 1 - smooth(trip.time, 0, 0.31) + smooth(trip.time, 0.48, 0.96)
+        : 1;
+      if (!trip.returning || trip.time >= 0.39) {
+        actor.current.rotation.y = yaw * trip.turn;
+        actor.current.position.set(
+          walker?.x ?? maxAt[0],
+          0,
+          walker?.z ?? maxAt[2],
+        );
+      }
       const visibility = lerp(
         trip.startVisibility,
-        Number(!walker || portrait || exploring || atDesk),
+        Number(
+          !walker || portrait || exploring || atDesk || studio.view === "piano",
+        ),
         ease,
       );
-      if (visibility !== trip.visibility || desk !== trip.desk || t !== prev) {
-        fade(actor.current, visibility * (1 - zoom), desk);
+      if (
+        visibility !== trip.visibility ||
+        desk !== trip.desk ||
+        t !== prev ||
+        coverage !== trip.coverage
+      ) {
+        fade(actor.current, visibility * (1 - hide), desk, coverage);
+        trip.coverage = coverage;
         trip.visibility = visibility;
       }
     }
     if (desk !== trip.desk || t !== prev) {
       trip.desk = desk;
-      fade(seat.current, 1 - zoom, desk);
+      fade(seat.current, 1 - hide, desk);
     }
     trip.current = ease === 1 ? goal : between(trip.start, goal, ease);
     if (trip.time < 1 || standingUp) invalidate();

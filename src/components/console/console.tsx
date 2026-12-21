@@ -329,7 +329,7 @@ export function Console({
       setGlow(null);
       setHover(null);
       scrub(null);
-      if (!isScan(next)) setAngle(0);
+      if (!isScan(next)) setAngle(walker && next === "piano" ? -0.22 : 0);
       if (next === "activity") {
         if (view !== next) spin.current = 0;
       } else {

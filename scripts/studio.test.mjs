@@ -110,6 +110,9 @@ test("the grand clears the walls, desk and full sweep of the hologram", async ()
     data.buffer.slice(data.byteOffset, data.byteOffset + data.length),
     "",
   );
+  const bench = new Box3().setFromObject(scene.getObjectByName("bench"), true);
+  assert.ok(Math.abs((bench.min.z + bench.max.z) / 2 - 0.445) < 0.001);
+  assert.ok(Math.abs(bench.max.y - 0.5) < 0.01);
   scene.position.set(...grandAt);
   scene.rotation.y = grandYaw;
   scene.scale.setScalar(metre);
@@ -637,8 +640,8 @@ test("all 13 MIDI keys produce audible mono PCM at the corresponding pitch", asy
   }
 });
 
-test("the support foot stays planted along the direction of travel", () => {
-  for (let i = 0; i <= 120; i++) {
+test("the support foot stays planted between heel strike and toe off", () => {
+  for (let i = 21; i <= 84; i++) {
     const phase = (i / 120) * Math.PI;
     const frame = gait(phase, 1, 0);
     const leg = frame.legs[1];
@@ -654,15 +657,15 @@ test("the support foot stays planted along the direction of travel", () => {
       2.961 * Math.sin(hip) -
       Math.hypot(0.21, 0.025) * 12.6 * Math.sin(lower);
     assert.ok(Math.abs(ankleY - 0.693) < 0.01);
-    assert.ok(Math.abs(ankleZ - 1.935) < 0.01);
+    assert.ok(Math.abs(ankleZ - 2.02) < 0.01);
     assert.ok(Math.abs(hip + leg.knee + leg.ankle) < 0.001);
   }
 });
 
 test("character walks around furniture, sits, swivels and stands up on departure", () => {
   const w = new Walker(walkSpace);
-  function visit(view, from) {
-    w.approach(view, from);
+  function visit(view) {
+    w.approach(view);
     for (let frame = 0; w.approaching && frame < 720; frame++) {
       w.step(1 / 60);
       if (!w.sitting) assert.ok(w.clearFloor(w.x, w.z), view);
@@ -670,36 +673,129 @@ test("character walks around furniture, sits, swivels and stands up on departure
     assert.equal(w.approaching, false);
     assert.equal(w.nearby(), view);
   }
-  visit("window", "room");
-  visit("piano", "window");
-  visit("activity", "piano");
-  visit("desk", "activity");
+  visit("window");
+  visit("piano");
+  assert.equal(w.playingPiano, 1);
+  const seat = [w.x, w.z, w.yaw, w.benchOffset];
+  for (const view of [
+    "score",
+    "page-1",
+    "page-2",
+    "savings",
+    "score",
+    "piano",
+  ]) {
+    w.approach(view);
+    assert.equal(w.approaching, false);
+    assert.deepEqual([w.x, w.z, w.yaw, w.benchOffset], seat);
+  }
+  visit("activity");
+  assert.equal(w.benchOffset, 0);
+  assert.equal(w.x, modelAt[0]);
+  assert.ok(w.z > modelAt[2] + 4 && Math.cos(w.yaw) < -0.999);
+  visit("desk");
   assert.deepEqual([w.x, w.z, w.seated], [chair.x, chair.z, 1]);
   assert.ok(Math.abs(w.chairYaw) < 0.001);
   assert.ok(Math.cos(w.yaw) < -0.999);
-  w.approach("player", "desk");
+  w.approach("player");
   assert.equal(w.seated, 1);
-  visit("videos", "player");
-  assert.equal(w.seated, 0);
+  visit("videos");
+  assert.equal(w.crossLegged, 1);
+  assert.ok(
+    Math.abs(
+      Math.hypot(w.x - television.at[0], w.z - television.at[2]) - metre,
+    ) < 0.001,
+  );
+  assert.ok(Math.cos(w.yaw - television.yaw) < -0.999);
   assert.equal(w.chairYaw, chair.yaw);
-  w.approach("desk", "videos");
+  w.approach("desk");
   w.step(0, true);
   assert.equal(w.seated, 1);
-  w.approach("room", "desk");
+  w.approach("room");
   assert.equal(w.stand(2), false);
   assert.ok(w.clearFloor(w.x, w.z));
 });
 
 test("a cancelled approach stops before seating and can be retried", () => {
   const w = new Walker(walkSpace);
-  w.approach("desk", "room");
+  w.approach("desk");
   w.step(1 / 60);
-  w.approach("room", "desk");
+  w.approach("room");
   const point = [w.x, w.z];
   for (let i = 0; i < 30; i++) w.step(1 / 60);
   assert.deepEqual([w.x, w.z], point);
   assert.equal(w.sitting, false);
-  w.approach("desk", "room");
+  w.approach("desk");
   for (let i = 0; i < 240; i++) w.step(1 / 60);
   assert.equal(w.seated, 1);
+});
+
+test("captured stride loops smoothly and both feet roll through toe off", () => {
+  const first = gait(0, 1, 0),
+    last = gait(2 * Math.PI, 1, 0);
+  assert.deepEqual(first, last);
+  for (const i of [0, 1]) {
+    const legs = Array.from(
+      { length: 240 },
+      (_, k) => gait((k * Math.PI) / 120, 1, 0).legs[i],
+    );
+    const pitches = legs.map(
+      (leg) => leg.hip + leg.knee + leg.ankle + first.lean,
+    );
+    assert.ok(Math.min(...pitches) < -0.22, "toes lifted at heel strike");
+    assert.ok(Math.max(...pitches) > 0.8, "heel lifted during swing");
+    let peak = 0;
+    for (const [j, leg] of legs.entries()) {
+      const next = legs[(j + 1) % legs.length];
+      peak = Math.max(peak, leg.knee);
+      assert.ok(Math.abs(next.knee - leg.knee) < 0.09);
+      assert.ok(Math.abs(next.hip - leg.hip) < 0.09);
+    }
+    assert.ok(peak > 1);
+  }
+});
+
+test("bench slides out, stays out through the walk and sit, and resets on cancellation", () => {
+  const w = new Walker(walkSpace);
+  w.approach("piano");
+  let furthest = 0,
+    passedEnd = false,
+    seated = false;
+  for (let i = 0; i < 600 && w.approaching; i++) {
+    w.step(1 / 60);
+    furthest = Math.max(furthest, w.benchOffset);
+    if (w.benchOffset > 3.5) {
+      const x = w.x - grandAt[0],
+        z = w.z - grandAt[2];
+      const side = x * Math.cos(grandYaw) - z * Math.sin(grandYaw);
+      const depth = x * Math.sin(grandYaw) + z * Math.cos(grandYaw);
+      if (w.seated === 0) {
+        assert.ok(side > 4 || depth < 3.5);
+        if (side > 4 && depth < 3.5) passedEnd = true;
+      }
+      if (w.seated === 1) seated = true;
+    }
+    if (w.benchOffset < furthest) assert.ok(passedEnd && seated);
+  }
+  assert.ok(seated && w.benchOffset < furthest);
+  assert.ok(
+    Math.abs(
+      Math.hypot(w.x - grandAt[0], w.z - grandAt[2]) -
+        0.445 * metre -
+        w.benchOffset,
+    ) < 0.001,
+  );
+  assert.ok(Math.cos(w.yaw - grandYaw) < -0.999);
+  w.approach("room");
+  for (let tick = 0; tick < 240 && w.sitting; tick++) w.stand(1 / 60);
+  assert.equal(w.sitting, false);
+  assert.ok(w.clearFloor(w.x, w.z));
+  assert.equal(w.benchOffset, 0);
+  w.approach("piano");
+  for (let i = 0; i < 64; i++) w.step(1 / 60);
+  assert.ok(w.benchOffset > 3);
+  w.approach("videos");
+  w.step(0, true);
+  assert.equal(w.benchOffset, 0);
+  assert.equal(w.crossLegged, 1);
 });
