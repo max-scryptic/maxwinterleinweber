@@ -68,6 +68,7 @@ function Max({
     copy.traverse((mesh) => {
       if (mesh instanceof Mesh) {
         mesh.castShadow = true;
+        mesh.receiveShadow = true;
         // Opacity belongs to this instance, never to the cached scan.
         mesh.material = mesh.material.clone();
         const coverage = { value: 1 };

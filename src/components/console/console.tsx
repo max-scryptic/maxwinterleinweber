@@ -9,6 +9,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { useWalkShortcut } from "./walk-shortcut";
 import { ControlMode, WalkControls } from "./walk-controls";
 import { Walker, type Stop } from "./walking";
 import { MixControls } from "./mix-controls";
@@ -182,6 +183,7 @@ export function Console({
   pixelFont,
   tracks,
   days,
+  walkEntry,
   ready,
   onReady,
 }: StudioProps) {
@@ -484,6 +486,14 @@ export function Console({
     else toggle(selection.index);
   }
 
+  const inRoom = ready && !busy && view === "room" && arrived === view;
+  function enterCharacter() {
+    setGlow(null);
+    drag.current = null;
+    setWalker(new Walker(walkSpace, layout));
+  }
+  useWalkShortcut(walkEntry, inRoom && !walker, enterCharacter);
+
   function advance(step: number) {
     const current = buttons.current.findIndex(
       (button) => button === document.activeElement,
@@ -496,18 +506,15 @@ export function Console({
 
   return (
     <div className={styles.room} data-busy={busy}>
-      {ready && view === "room" && arrived === view && (
+      {inRoom && (
         <>
           <ControlMode
             walking={!!walker}
-            toggle={() => {
-              setGlow(null);
-              drag.current = null;
-              setWalker(walker ? null : new Walker(walkSpace, layout));
-            }}
+            toggle={() => (walker ? setWalker(null) : enterCharacter())}
           />
           {walker && (
             <WalkControls
+              entryRef={walkEntry}
               walker={walker}
               activate={activate}
               exit={() => setWalker(null)}
@@ -644,7 +651,10 @@ export function Console({
                 layout={layout}
                 hover={hover}
                 onArrival={arrive}
-                onReady={onReady}
+                onReady={() => {
+                  if (!ready && walkEntry.current) enterCharacter();
+                  onReady();
+                }}
                 index={index}
                 inserted={inserted}
                 onDock={() => setStage("playing")}

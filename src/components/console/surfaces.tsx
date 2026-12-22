@@ -112,7 +112,7 @@ export function Floor() {
         position={[-17, floor, back + 32]}
       >
         <planeGeometry args={[96, 64]} />
-        <meshStandardMaterial map={wood} />
+        <meshStandardMaterial map={wood} roughness={0.56} />
       </mesh>
       <group position={grandAt} rotation={[0, grandYaw, 0]}>
         <mesh
