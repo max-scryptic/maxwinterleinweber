@@ -13,7 +13,6 @@ each page below was checked on 22 December 2026.
 | `paper-1`                                         | [Single Page Turn](https://freesound.org/people/esperantist/sounds/885858/)                         | esperantist     |
 | `paper-2`                                         | [page turn sound effect](https://freesound.org/people/stumpbutt/sounds/431871/)                     | stumpbutt       |
 | `paper-3`                                         | [turn_paper_sheet](https://freesound.org/people/vibe_crc/sounds/59879/)                             | vibe_crc        |
-| `hologram`                                        | [pling, a wine glass](https://freesound.org/people/Leonardmedia.nl/sounds/627794/)                  | Leonardmedia.nl |
 | `lamp-on`, `lamp-off`                             | [lamp click_on_off](https://freesound.org/people/simosco/sounds/235540/)                            | simosco         |
 | `tv-on`, `tv-off`                                 | [On/Off Button, a CRT television](https://freesound.org/people/Fission9/sounds/693859/)             | Fission9        |
 | `tv-warm`, `tv-static`                            | [vintage TV static noise](https://freesound.org/people/oliwoli/sounds/633174/)                      | oliwoli         |
