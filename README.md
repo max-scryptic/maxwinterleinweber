@@ -41,7 +41,7 @@ Each cartridge loads its project in an iframe. The studio owns the bezel and con
 
 The iframe starts loading on the click, before the camera moves, and the frame fades in around a loading screen where the 3D tube already is. The website fades in over that half a second after its script announces it, or at its full load if that comes first, so a slow image or script doesn't hold it back.
 
-Each cartridge site carries a small script in its `<head>` that turns on the pixel cursor inside its page: `studio-monitor.tsx` in the five Next.js sites and `website/studio-monitor.js` in Get Out Of Bed. A new cartridge site can copy one of those, or load the hosted version, which also forwards Escape to eject.
+Each cartridge site carries a small script in its `<head>` that turns on the pixel cursor and Escape to eject inside its page: `studio-monitor.tsx` in the five Next.js sites and `website/studio-monitor.js` in Get Out Of Bed. A new cartridge site can copy one of those, or load the hosted version. Escape stays with the site while someone is typing, in a pop-up or full screen, or when it closes something there.
 
 ```html
 <script src="https://maxwinterleinweber.com/studio-monitor.js"></script>

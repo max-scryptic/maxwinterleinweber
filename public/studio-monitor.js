@@ -26,17 +26,37 @@
         '") 2 2, auto !important; }',
     );
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-    window.addEventListener("keydown", (key) => {
-      if (
-        key.key === "Escape" &&
-        !key.defaultPrevented &&
-        !document.fullscreenElement &&
-        !document.querySelector("dialog[open]")
-      ) {
-        key.preventDefault();
-        window.parent.postMessage("studio:eject", event.origin);
-      }
-    });
+    // Escape ejects the cartridge, but it stays with the page while someone is
+    // typing, in a pop-up or full screen, or when it closes something here.
+    window.addEventListener(
+      "keydown",
+      (key) => {
+        if (key.key !== "Escape" || key.repeat || key.isComposing) return;
+        const field = document.activeElement;
+        if (
+          document.fullscreenElement ||
+          field?.isContentEditable ||
+          field?.matches("input, textarea, select") ||
+          [
+            ...document.querySelectorAll(
+              "dialog[open], [role=dialog], [role=alertdialog], [role=menu]",
+            ),
+          ].some((popup) => popup.checkVisibility())
+        )
+          return;
+        const expanded = '[aria-expanded="true"]';
+        const open = [...document.querySelectorAll(expanded)];
+        // Let the page react to the key first.
+        setTimeout(() => {
+          if (
+            !key.defaultPrevented &&
+            open.every((item) => item.isConnected && item.matches(expanded))
+          )
+            window.parent.postMessage("studio:eject", event.origin);
+        });
+      },
+      true,
+    );
   });
   // Carries no data. The studio answers it with the message above.
   window.parent.postMessage("studio:ready", "*");
