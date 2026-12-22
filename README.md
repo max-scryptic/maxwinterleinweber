@@ -50,4 +50,4 @@ Each cartridge site carries a small script in its `<head>` that turns on the sam
 1. The page posts `studio:ready` to its parent before its first paint, and the monitor switches its screen on.
 2. The studio replies with `studio:monitor`, and the page changes its cursor.
 
-The script stays inactive on direct visits. It accepts the reply only from the production portfolio origin or its www alias. The portfolio accepts messages only from the active iframe and the origin in `src/components/console/projects.ts`. Use the final URL after redirects for that entry. After changing `public/monitor-cursor.svg`, update the copy inside each script.
+The script stays inactive on direct visits. It accepts the reply only from the production portfolio origin or its www alias. The portfolio accepts messages only from the active iframe and the origin in `src/components/console/projects.ts`. It treats a site's www and bare domains as the same site, but use the final URL after redirects for that entry, since a redirect delays loading. After changing `public/monitor-cursor.svg`, update the copy inside each script.

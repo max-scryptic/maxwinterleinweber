@@ -1,7 +1,7 @@
 export const projects = [
   {
     name: "Viewlio",
-    url: "https://www.viewlio.cc",
+    url: "https://viewlio.cc",
     color: "#2051dc",
     highlight: "#76caff",
   },
@@ -19,13 +19,13 @@ export const projects = [
   },
   {
     name: "UntilThen",
-    url: "https://www.until-then.cc",
+    url: "https://until-then.cc",
     color: "#008070",
     highlight: "#a8ec83",
   },
   {
     name: "ReelEstate",
-    url: "https://reelestate.cc",
+    url: "https://www.reelestate.cc",
     color: "#b7283e",
     highlight: "#ff9479",
   },

@@ -77,6 +77,9 @@ import styles from "./console.module.css";
 
 type Stage = "idle" | "loading" | "playing" | "dissolving" | "ejecting";
 
+// A site may redirect between its www and bare domains. Treat them as one.
+const bare = (origin: string) => origin.replace("://www.", "://");
+
 // Start fetching the project on the click, before the camera or cartridge
 // moves. Keep the same iframe when opening the dialog so navigation never
 // restarts on arrival.
@@ -99,22 +102,18 @@ function Screen({
   // "waking" plays the switch-on animation. A site that only reports its full
   // load after docking is already on show, so it goes straight to "on".
   const [screen, setScreen] = useState<"waiting" | "waking" | "on">("waiting");
-  const origin = new URL(project.url).origin;
-  // Turn on the pixel cursor inside a site that carries the monitor helper.
-  function greet() {
-    frame.current?.contentWindow?.postMessage("studio:monitor", origin);
-  }
   // A cross-origin page owns its cursor and keyboard events. Cooperating
   // sites announce themselves before their first paint, on every page they
   // open, and can forward Escape from the focused page.
   const receive = useEffectEvent((event: MessageEvent) => {
     if (
       event.source !== frame.current?.contentWindow ||
-      event.origin !== origin
+      bare(event.origin) !== bare(new URL(project.url).origin)
     )
       return;
     if (event.data === "studio:ready") {
-      greet();
+      // The page turns on the pixel cursor when it hears back.
+      frame.current?.contentWindow?.postMessage("studio:monitor", event.origin);
       setScreen((state) => (state === "waiting" ? "waking" : state));
     } else if (event.data === "studio:eject" && docked && !dissolving) eject();
   });
@@ -185,7 +184,6 @@ function Screen({
           allowFullScreen
           onLoad={() => {
             if (dissolving) return;
-            greet();
             setScreen((state) =>
               state !== "waiting" ? state : docked ? "on" : "waking",
             );
