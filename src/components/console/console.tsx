@@ -77,7 +77,17 @@ import {
 } from "./placement";
 import styles from "./console.module.css";
 
-type Stage = "idle" | "loading" | "playing" | "dissolving" | "ejecting";
+// Eject runs the way in backwards: the website goes dark inside the frame
+// ("dissolving"), the camera pulls back behind it ("ejecting"), and the frame
+// fades once the 3D monitor's own casing is in view ("releasing").
+type Stage =
+  | "idle"
+  | "loading"
+  | "playing"
+  | "dissolving"
+  | "ejecting"
+  | "releasing"
+  | "returning";
 
 // A site may redirect between its www and bare domains. Treat them as one.
 const bare = (origin: string) => origin.replace("://www.", "://");
@@ -85,12 +95,23 @@ const bare = (origin: string) => origin.replace("://www.", "://");
 // Start fetching the project on the click, before the camera or cartridge
 // moves. Keep the same iframe when opening the dialog so navigation never
 // restarts on arrival.
+function fadeOut(element: HTMLElement, duration: number, done: () => void) {
+  const animation = element.animate(
+    [{ opacity: getComputedStyle(element).opacity }, { opacity: 0 }],
+    { duration, fill: "forwards", easing: "ease-in-out" },
+  );
+  animation.onfinish = done;
+  return () => animation.cancel();
+}
+
 function Screen({
   index,
   docked,
   eject,
   dissolving,
+  releasing,
   onDissolved,
+  onReleased,
   bar,
 }: {
   index: number;
@@ -98,7 +119,9 @@ function Screen({
   docked: boolean;
   eject: () => void;
   dissolving: boolean;
+  releasing: boolean;
   onDissolved: () => void;
+  onReleased: () => void;
 }) {
   const project = projects[index];
   const frame = useRef<HTMLIFrameElement>(null);
@@ -150,16 +173,13 @@ function Screen({
   }, [docked]);
   useLayoutEffect(() => {
     if (!dissolving) return;
-    // Fade the entire live surface in one pass, down to the 3D monitor behind
-    // it. Keep the final frame transparent until unmount so the iframe cannot
-    // flash back on exit. An early eject starts from the fade already reached.
-    const animation = dialog.current!.animate(
-      [{ opacity: getComputedStyle(dialog.current!).opacity }, { opacity: 0 }],
-      { duration: 350, fill: "forwards", easing: "ease-in-out" },
-    );
-    animation.onfinish = onDissolved;
-    return () => animation.cancel();
+    // Only the website goes dark. Hold it there until unmount so it can't
+    // flash back. An early eject starts from the fade already reached.
+    return fadeOut(frame.current!, 280, onDissolved);
   }, [dissolving, onDissolved]);
+  useLayoutEffect(() => {
+    if (releasing) return fadeOut(dialog.current!, 220, onReleased);
+  }, [releasing, onReleased]);
   return (
     <dialog
       ref={dialog}
@@ -294,9 +314,11 @@ export function Console({
   const [hover, setHover] = useState<number | null>(null);
   const busy = stage !== "idle";
   const turnedBack = useRef(false);
-  const inserted = busy && stage !== "ejecting";
-  const screening = inserted ? index : queued;
+  const inserted =
+    stage === "loading" || stage === "playing" || stage === "dissolving";
+  const screening = busy && stage !== "returning" ? index : queued;
   const beginPullback = useCallback(() => setStage("ejecting"), []);
+  const finishRelease = useCallback(() => setStage("returning"), []);
 
   useEffect(() => {
     const observer = new ResizeObserver(([{ contentRect }]) => {
@@ -822,9 +844,11 @@ export function Console({
                   if (!turnedBack.current) return setStage("playing");
                   // Back was pressed while it was still loading.
                   turnedBack.current = false;
-                  setStage("dissolving");
+                  setStage("returning");
                   fx.play("cartridge-out");
                 }}
+                framed={stage === "ejecting"}
+                onUndock={() => setStage("releasing")}
                 onRest={rest}
               />
             )}
@@ -1164,10 +1188,12 @@ export function Console({
           key={screening}
           index={screening}
           bar={monitorFrame(layout).loader}
-          docked={inserted && stage !== "loading"}
+          docked={busy && stage !== "loading"}
           eject={() => toggle()}
-          dissolving={stage === "dissolving"}
+          dissolving={busy && stage !== "loading" && stage !== "playing"}
+          releasing={stage === "releasing"}
           onDissolved={beginPullback}
+          onReleased={finishRelease}
         />
       )}
     </div>

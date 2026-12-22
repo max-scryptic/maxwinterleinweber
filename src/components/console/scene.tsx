@@ -56,6 +56,8 @@ type Props = {
   loading: boolean;
   onArrival: (view: View) => void;
   onDock: () => void;
+  framed: boolean;
+  onUndock: () => void;
   onReady: (ready: boolean) => void;
   onRest: () => void;
 };
@@ -328,6 +330,9 @@ const insertPace = 1 / 2.28;
 const zoomPace = 1 / 1.1;
 // Fade the frame in over the last of the zoom, while the camera is settling.
 const frameAt = 0.84;
+// On eject, keep the frame until the camera has backed off far enough to show
+// the 3D casing. At its closest, the dark tube can cover the whole window.
+const releaseAt = 0.97;
 const { lerp } = MathUtils;
 
 // The visitor and seat share the desk fade in mouse mode. While walking,
@@ -387,6 +392,8 @@ function Hardware({
   inserted,
   loading,
   onDock,
+  framed,
+  onUndock,
   onRest,
   onArrival,
 }: Props) {
@@ -646,6 +653,7 @@ function Hardware({
     cam.position.y += (frame.dy * zoom) / cam.zoom;
     cam.updateProjectionMatrix();
     if (inserted && t >= frameAt && prev < frameAt) onDock();
+    if (framed && t <= releaseAt) onUndock();
     if (t === 0 && prev > 0) onRest();
     if (moving) invalidate();
   }, -1);
