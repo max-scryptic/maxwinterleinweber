@@ -115,6 +115,28 @@ export function arrangement(width: number, height: number) {
 
 export type Layout = ReturnType<typeof arrangement>;
 
+// The 3D tube in scene units, including the monitor's own scale.
+export const tubeSize = { width: 4.71, height: 2.73 };
+
+// Where the website sits in the window, following .monitor and .glass in
+// console.module.css. The camera stops with the 3D tube over this rectangle,
+// so the frame fades in around a screen that is already in place.
+export function monitorFrame({ width, height }: Layout) {
+  const small = width <= 760;
+  const edge = width * 0.015 + (small ? 4 : 7);
+  const top = small ? 60 : 75;
+  const glass = { width: width - 2 * edge, height: height - top - edge };
+  return {
+    // Pixels per scene unit. The tube covers the glass in both directions.
+    unit: Math.max(
+      glass.width / tubeSize.width,
+      glass.height / tubeSize.height,
+    ),
+    dy: (top - edge) / 2,
+    loader: Math.min(glass.width * 0.44, 260),
+  };
+}
+
 // Project the object centres onto the same orthographic plane as the Three camera.
 export function target(
   layout: Layout,
