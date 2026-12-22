@@ -1,15 +1,4 @@
-import {
-  ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
-  Armchair,
-  Tv,
-  Blocks,
-  Sunset,
-  Monitor,
-  Piano,
-  UserRound,
-} from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { FIGURES, OPENING_VIEW, VIEWS, type VersionId } from "@/lib/figure";
 import { useGLTF } from "@react-three/drei";
 import { Spinner } from "../ui/spinner";
@@ -32,7 +21,6 @@ import {
   badgeAspect,
   profilePosition,
   profileWidth,
-  isScore,
   note,
   pageHeight,
   pageWidth,
@@ -50,16 +38,6 @@ import {
 } from "./views";
 import styles from "./console.module.css";
 
-const stations = [
-  ["room", "Room", Armchair],
-  ["about", "About", UserRound],
-  ["window", "City", Sunset],
-  ["desk", "Desk", Monitor],
-  ["videos", "Videos", Tv],
-  ["piano", "Piano", Piano],
-  ["activity", "GitHub", Blocks],
-] as const;
-
 type Navigate = (view: View) => void;
 
 export function Navigation({
@@ -72,51 +50,29 @@ export function Navigation({
   watching: boolean;
 }) {
   const back = backView(view, watching);
-  const station =
-    isScan(view) || view === "badge"
-      ? "about"
-      : isScore(view)
-        ? "piano"
-        : view === "player" || view === "mixer"
-          ? "desk"
-          : view;
   return (
-    <>
-      <div className={styles.branding}>
-        {view === "room" ? (
-          <h1>Max Winter-Leinweber</h1>
-        ) : (
-          <button onClick={() => go(back)}>
-            <ArrowLeft size={17} />{" "}
-            {watching
-              ? "Back to channels"
-              : back === "desk"
-                ? "Back to desk"
-                : back === "score"
-                  ? "Back to music"
-                  : back === "piano"
-                    ? "Back to piano"
-                    : isScan(view)
-                      ? "Close scans"
-                      : view === "badge"
-                        ? "Back to Max"
-                        : "Back to room"}
-          </button>
-        )}
-      </div>
-      <nav className={styles.dock} aria-label="Studio navigation">
-        {stations.map(([id, label, Icon]) => (
-          <button
-            key={id}
-            onClick={() => go(id)}
-            aria-current={station === id ? "location" : undefined}
-          >
-            <Icon size={18} />
-            {label}
-          </button>
-        ))}
-      </nav>
-    </>
+    <div className={styles.branding}>
+      {view === "room" ? (
+        <h1>Max Winter-Leinweber</h1>
+      ) : (
+        <button onClick={() => go(back)}>
+          <ArrowLeft size={17} />{" "}
+          {watching
+            ? "Back to channels"
+            : back === "desk"
+              ? "Back to desk"
+              : back === "score"
+                ? "Back to music"
+                : back === "piano"
+                  ? "Back to piano"
+                  : isScan(view)
+                    ? "Close scans"
+                    : view === "badge"
+                      ? "Back to Max"
+                      : "Back to room"}
+        </button>
+      )}
+    </div>
   );
 }
 

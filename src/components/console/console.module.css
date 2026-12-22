@@ -418,7 +418,6 @@ body:has(.room[data-busy="true"]) {
   );
 }
 .branding,
-.dock,
 .header,
 .switches {
   filter: drop-shadow(0 3px 8px #08071840);
@@ -466,40 +465,9 @@ body:has(.room[data-busy="true"]) {
 .header .nowPlaying {
   max-width: min(24vw, 300px);
 }
-.dock {
-  position: absolute;
-  bottom: var(--edge);
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 5px;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  white-space: nowrap;
-  z-index: 6;
-  background: var(--glass);
-  backdrop-filter: blur(16px);
-  border: var(--line);
-  border-radius: 22px;
-  box-shadow: 0 4px 0 #09091c91;
-}
-.dock button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border-radius: 17px;
-  font-size: 13px;
-  font-weight: 550;
-  padding: 12px clamp(10px, 1vw, 18px);
-}
-.dock button:hover,
 .branding button:hover,
 .scans button:hover {
   background: #39364c;
-}
-.dock button[aria-current] {
-  background: #ffe5bd;
-  color: #271c30;
 }
 .hotspots {
   position: absolute;
@@ -673,39 +641,13 @@ body:has(.room[data-busy="true"]) {
     font-size: 12px;
   }
 }
-/* The dock is centred, so narrow windows leave less room beside it. Drop the
-   words before the buttons can reach it. */
-@media (min-width: 851px) and (max-width: 960px),
-  (min-width: 1151px) and (max-width: 1200px) {
-  .header button[aria-label^="Sound"] {
-    font-size: 0;
-    gap: 0;
-    padding: 11px;
-  }
-  .header button[aria-label="Sound effects"] {
-    gap: 7px;
-  }
-  .header button[aria-label="Sound effects"] b {
-    font-size: 13px;
-  }
-}
 @media (max-width: 1150px) {
   .header .nowPlaying {
     max-width: 18vw;
   }
-  .dock button {
-    flex-direction: column;
-    gap: 4px;
-    padding: 7px 12px;
-    font-size: 11px;
-  }
 }
 @media (max-width: 850px) {
-  .dock {
-    bottom: 12px;
-  }
   .header {
-    bottom: 78px;
     height: 40px;
     padding: 0;
   }
@@ -733,16 +675,6 @@ body:has(.room[data-busy="true"]) {
     text-decoration: line-through;
     opacity: 0.6;
   }
-  .pan {
-    bottom: 126px;
-  }
-  /* The dock fills the bottom edge, so sit just above it. */
-  .weather {
-    bottom: 78px;
-  }
-  .scans {
-    bottom: 128px;
-  }
 }
 @media (max-width: 719px), (max-aspect-ratio: 1/1) {
   .switches {
@@ -762,20 +694,6 @@ body:has(.room[data-busy="true"]) {
     font-size: 12px;
   }
 }
-@media (max-width: 540px) {
-  .dock {
-    width: calc(100% - 20px);
-    gap: 0;
-  }
-  .dock button {
-    flex: 1;
-    padding: 7px 0;
-    font-size: 10px;
-  }
-  .header {
-    bottom: 80px;
-  }
-}
 @media (max-width: 360px) {
   .branding button {
     font-size: 11px;
@@ -787,14 +705,6 @@ body:has(.room[data-busy="true"]) {
   }
 }
 @media (max-height: 540px) and (orientation: landscape) {
-  .dock {
-    bottom: 6px;
-  }
-  .dock button {
-    padding: 6px 9px;
-    flex-direction: row;
-    font-size: 11px;
-  }
   .header {
     bottom: 6px;
     height: 44px;
@@ -1050,16 +960,6 @@ body:has(.room[data-busy="true"]) {
   outline-offset: 1px;
 }
 
-@media (max-height: 540px) and (orientation: landscape) and (max-width: 710px) {
-  .dock button {
-    padding-inline: 7px;
-    gap: 4px;
-  }
-  .dock button svg {
-    display: none;
-  }
-}
-
 .controlMode,
 .walkAction button,
 .stick {
@@ -1181,14 +1081,6 @@ body:has(.room[data-busy="true"]) {
     left: auto;
     transform: none;
     bottom: 120px;
-  }
-}
-@media (max-width: 850px) and (min-height: 541px) {
-  .stick {
-    bottom: 134px;
-  }
-  .walkAction {
-    bottom: 154px;
   }
 }
 @media (max-height: 540px) {
