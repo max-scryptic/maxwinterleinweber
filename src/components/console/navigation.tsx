@@ -204,6 +204,7 @@ export function Hotspots({
     selection: DeskSelection,
     label: string,
     style: ReturnType<typeof place>,
+    tag = label,
   ) {
     // Avoid invisible tab stops in the part of the room outside the viewport.
     if (style.left < 0 || style.left > layout.width) return null;
@@ -213,6 +214,8 @@ export function Hotspots({
       <button
         key={object}
         aria-label={label}
+        data-tag={tag}
+        data-fx={selection.kind === "cd" ? "none" : undefined}
         style={style}
         {...glow(object)}
         onClick={() => insert(selection)}
@@ -228,6 +231,7 @@ export function Hotspots({
           key={id}
           style={style}
           aria-label={label}
+          data-tag={id === "window" ? "City" : label}
           {...glow(name)}
           onClick={() => go(id)}
         />
@@ -235,6 +239,7 @@ export function Hotspots({
       {mixer.left > 0 && mixer.left < layout.width && (
         <button
           aria-label="Audio mixer"
+          data-tag="Audio mixer"
           {...glow("mixer")}
           style={mixer}
           onClick={() => go("mixer")}
@@ -244,6 +249,7 @@ export function Hotspots({
       {tv.left + tv.width / 2 > 12 && (
         <button
           aria-label="YouTube TV"
+          data-tag="YouTube TV"
           {...glow("tv")}
           style={tv}
           onClick={() => go("videos")}
@@ -258,6 +264,7 @@ export function Hotspots({
           { kind: "cartridge", index },
           "Insert " + name,
           place(at, 2 * scale, (shelf ? 1.8 : 1) * scale, angle),
+          name,
         );
       })}
       {tracks.map(({ title }, index) =>
@@ -275,6 +282,7 @@ export function Hotspots({
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Visit Scryptic"
+        data-tag="Scryptic"
         {...glow("poster")}
       />
     </div>
@@ -331,6 +339,8 @@ export function FloorLampTarget({
   return (
     <button
       aria-label="Floor lamp"
+      data-tag="Floor lamp"
+      data-fx="none"
       aria-pressed={lit}
       style={{
         position: "absolute",
@@ -401,6 +411,7 @@ export function ModelTarget({
   return (
     <button
       aria-label="GitHub activity"
+      data-tag="GitHub activity"
       style={{
         position: "absolute",
         left,
@@ -446,6 +457,8 @@ function ScoreTarget({
         rotate: angle + "rad",
       }}
       aria-label="Open sheet music"
+      data-tag="Sheet music"
+      data-fx="paper"
       onPointerEnter={(e) => {
         if (e.pointerType !== "touch") highlight("sheet-music");
       }}
@@ -489,6 +502,7 @@ function ScorePages({
           pageHeight,
         )}
         aria-label="Show both pages"
+        data-fx="paper"
         onClick={() => go("score")}
       />
     );
@@ -502,6 +516,7 @@ function ScorePages({
             className={styles.paperTarget}
             style={target((side * pageWidth) / 2, 0, pageWidth, pageHeight)}
             aria-label={"Read page " + (side === -1 ? 1 : 2)}
+            data-fx="paper"
             onFocus={() => highlight(page)}
             onBlur={() => highlight(null)}
             onPointerEnter={(e) => {
@@ -519,6 +534,7 @@ function ScorePages({
           rotate: -note.rotation + "rad",
         }}
         aria-label="Read financial notes"
+        data-fx="paper"
         onFocus={() => highlight("financial-note")}
         onBlur={() => highlight(null)}
         onPointerEnter={(e) => {

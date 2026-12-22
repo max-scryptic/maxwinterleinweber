@@ -328,6 +328,23 @@ body:has(.room[data-busy="true"]) {
 .gear > *:focus-visible {
   outline: none;
 }
+.tag {
+  position: absolute;
+  z-index: 5;
+  translate: -50% -100%;
+  padding: 8px 10px 7px;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  color: #fff1c9;
+  background: #101426f5;
+  box-shadow:
+    0 -2px #ffbd80,
+    0 2px #ffbd80,
+    -2px 0 #ffbd80,
+    2px 0 #ffbd80,
+    0 5px #0f1122;
+}
 .status {
   background: #101426ef;
   color: #fff1c9;
@@ -406,8 +423,20 @@ body:has(.room[data-busy="true"]) {
   font-size: clamp(9px, 0.8vw, 12px);
   line-height: 1.55;
 }
-.header button[aria-label="Sound"] {
+.header button[aria-label="Sound effects"] {
   margin-left: auto;
+}
+.header button[aria-label="Sound"] {
+  margin-left: 8px;
+}
+.header button[aria-label="Sound effects"] :is(b, i) {
+  font: inherit;
+}
+.header button:disabled {
+  opacity: 0.5;
+}
+.header button[aria-pressed="false"] svg {
+  opacity: 0.55;
 }
 .header .nowPlaying {
   max-width: min(24vw, 300px);
@@ -594,6 +623,22 @@ body:has(.room[data-busy="true"]) {
     font-size: 12px;
   }
 }
+/* The dock is centred, so narrow windows leave less room beside it. Drop the
+   words before the buttons can reach it. */
+@media (min-width: 851px) and (max-width: 960px),
+  (min-width: 1151px) and (max-width: 1200px) {
+  .header button[aria-label^="Sound"] {
+    font-size: 0;
+    gap: 0;
+    padding: 11px;
+  }
+  .header button[aria-label="Sound effects"] {
+    gap: 7px;
+  }
+  .header button[aria-label="Sound effects"] b {
+    font-size: 13px;
+  }
+}
 @media (max-width: 1150px) {
   .header .nowPlaying {
     max-width: 18vw;
@@ -617,11 +662,26 @@ body:has(.room[data-busy="true"]) {
   .header .nowPlaying {
     max-width: 68vw;
   }
-  .header button[aria-label="Sound"] {
+  .header button[aria-label^="Sound"] {
     font-size: 0;
     gap: 0;
     min-width: 40px;
     padding: 10px;
+  }
+  /* Two speaker icons side by side would be a guess. Spell out FX. */
+  .header button[aria-label="Sound effects"] {
+    padding-inline: 12px;
+  }
+  .header button[aria-label="Sound effects"] b {
+    font-size: 12px;
+    font-weight: 650;
+  }
+  .header button[aria-label="Sound effects"] svg {
+    display: none;
+  }
+  .header button[aria-label="Sound effects"][aria-pressed="false"] b {
+    text-decoration: line-through;
+    opacity: 0.6;
   }
   .pan {
     bottom: 126px;

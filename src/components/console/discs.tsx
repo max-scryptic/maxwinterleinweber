@@ -3,6 +3,7 @@ import { Suspense, useRef } from "react";
 import { Group, MathUtils, SRGBColorSpace, TextureLoader } from "three";
 import type { Track } from "@/lib/music";
 import { discPosition, type Layout } from "./placement";
+import type { StudioSound } from "./studio-sound";
 
 function Label({ cover }: { cover: string }) {
   const image = useLoader(TextureLoader, cover);
@@ -49,6 +50,8 @@ function Disc({ cover }: { cover: string | null }) {
 // timeline backwards gives the player a silent beat before ejection.
 const travel = 1.14;
 const end = travel + 0.16;
+// The disc meets the slot here and the motor takes over from the hand.
+const slot = travel * 0.72;
 
 // One drive. If the listener changes tracks mid-flight, reverse the old
 // disc first so two discs can never enter the same slot together.
@@ -58,12 +61,14 @@ export function Discs({
   loaded,
   onReady,
   reduced,
+  fx,
 }: {
   layout: Layout;
   tracks: Track[];
   loaded: number | null;
   onReady: (index: number | null) => void;
   reduced: MediaQueryList;
+  fx: StudioSound;
 }) {
   const groups = useRef<(Group | null)[]>([]);
   const active = useRef<number | null>(null);
@@ -77,6 +82,12 @@ export function Discs({
     // Skip only the motion, preserving the short pause in the drive.
     if (reduced.matches && time < travel) time = inserting ? travel : 0;
     elapsed.current = time;
+    // Sound follows the disc rather than a clock, so it stays in step when
+    // the listener changes their mind halfway or the frame rate drops.
+    if (previous < travel && time >= travel) fx.play("disc-seat");
+    else if (previous < slot && time >= slot) fx.play("disc-in");
+    else if (previous > 0 && time === 0) fx.play("disc-down");
+    else if (previous === end && time < end) fx.play("disc-out");
     const t = Math.min(time / travel, 1);
     const approach = MathUtils.smoothstep(t, 0, 0.69);
     const insert = MathUtils.smoothstep(t, 0.69, 1);

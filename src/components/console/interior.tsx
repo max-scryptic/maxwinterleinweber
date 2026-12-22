@@ -18,6 +18,8 @@ import { MusicStand } from "./music-stand";
 import { assembly } from "../piano/assembly";
 import { studio as reflections } from "../piano/studio";
 import { Block, Plant } from "./shapes";
+import { GrandKeys } from "./grand-piano";
+import type { StudioSound } from "./studio-sound";
 import type { StudioState } from "./studio";
 import { Contact, Floor } from "./surfaces";
 import {
@@ -114,6 +116,11 @@ function Max({
       walk?.crossLegged,
       walk?.playingPiano,
     );
+    if (studio.performing && !reduced.matches) {
+      // The bass end is on his left, along the scan's positive X.
+      frame.legs[0].elbow += 0.085 * studio.fx.hand("right");
+      frame.legs[1].elbow += 0.085 * studio.fx.hand("left");
+    }
     rig?.pose(frame, attention);
     body.current.rotation.set(frame.lean, frame.twist, 0, "YXZ");
     body.current.position.set(
@@ -146,9 +153,11 @@ function Max({
 function Grand({
   progress,
   walker,
+  fx,
 }: {
   progress: number;
   walker: Walker | null;
+  fx: StudioSound;
 }) {
   const { scene } = useGLTF("/piano/grand.glb");
   const gl = useThree((state) => state.gl);
@@ -209,6 +218,7 @@ function Grand({
       name="piano"
     >
       <primitive object={group} />
+      <GrandKeys fx={fx} />
     </group>
   );
 }
@@ -388,6 +398,7 @@ export function Interior({
 
       <Grand
         walker={studio.walker}
+        fx={studio.fx}
         progress={assemblyProgress(studio.preview)}
       />
     </>

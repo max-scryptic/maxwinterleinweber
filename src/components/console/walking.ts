@@ -1,5 +1,6 @@
 import type { Layout, Point } from "./placement";
 import type { Shot, View, walkSpace } from "./views";
+import type { Surface } from "./studio-sound";
 
 export const stops = {
   videos: "Videos",
@@ -446,8 +447,26 @@ export class Walker {
     return false;
   }
 
+  // The rug in surfaces.tsx, in the same frame as the bench.
+  private get surface(): Surface {
+    if (this.onCushion > 0.25) return "cushion";
+    const [x, z] = this.byBench(0, 0);
+    const dx = this.x - x,
+      dz = this.z - z;
+    const yaw = this.piano.yaw - Math.PI;
+    const side = dx * Math.cos(yaw) - dz * Math.sin(yaw),
+      depth = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+    return Math.abs(side) < 6.95 && depth > -17.8 && depth < 5.9
+      ? "rug"
+      : "wood";
+  }
+
   private advance(distance: number, dt: number) {
+    const steps = Math.floor(this.phase / Math.PI);
     this.phase += (distance * Math.PI) / 4.5;
+    // Each leg strikes its heel as the phase passes a multiple of pi.
+    if (Math.floor(this.phase / Math.PI) > steps)
+      this.footfall?.(this.surface);
     this.stride = Math.max(
       0,
       Math.min(1, this.stride + (distance > 0 ? 1 : -1) * dt * 6),
@@ -461,6 +480,13 @@ export class Walker {
   stride = 0;
   private wake?: () => void;
   private changed?: (stop: Stop | null) => void;
+  private footfall?: (surface: Surface) => void;
+  onFootfall(footfall: (surface: Surface) => void) {
+    this.footfall = footfall;
+    return () => {
+      this.footfall = undefined;
+    };
+  }
   onMove(wake: () => void) {
     this.wake = wake;
     return () => {

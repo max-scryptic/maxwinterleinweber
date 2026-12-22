@@ -10,6 +10,7 @@ import type { Upload } from "@/lib/uploads";
 import { channels } from "@/lib/channels";
 import { Spinner } from "../ui/spinner";
 import type { Layout } from "./placement";
+import type { StudioSound } from "./studio-sound";
 import {
   shot,
   tvGlass,
@@ -60,6 +61,7 @@ export function VideoControls({
   index,
   onShutdown,
   tv,
+  fx,
   setTv,
   tune,
   layout,
@@ -72,6 +74,7 @@ export function VideoControls({
 }: {
   index: number;
   tv: TvState;
+  fx: StudioSound;
   onShutdown?: () => void;
   setTv: (state: TvState) => void;
   tune: (index: number) => void;
@@ -115,6 +118,7 @@ export function VideoControls({
 
   const skip = useCallback(
     (step: number) => {
+      fx.play("tv-tune");
       if (watching && uploads?.length) {
         setTv({
           mode: "watching",
@@ -125,7 +129,7 @@ export function VideoControls({
         tune((index + step + channels.length) % channels.length);
       }
     },
-    [watching, tv, uploads, setTv, tune, index],
+    [watching, tv, uploads, setTv, tune, index, fx],
   );
 
   useEffect(() => {
@@ -178,6 +182,7 @@ export function VideoControls({
             {!watching && uploads?.length !== 0 ? (
               <button
                 className={styles.watch}
+                data-fx="switch"
                 aria-label={"Watch " + channel.name}
                 onClick={() => setTv({ mode: "watching", video: 0 })}
               />
@@ -222,6 +227,7 @@ export function VideoControls({
           const target = {
             "aria-label": label,
             title: label,
+            "data-fx": "switch",
             style: {
               left: x * unit,
               top: -tvKeyY * unit,
@@ -250,7 +256,12 @@ export function VideoControls({
               <button
                 key={id}
                 {...target}
-                onClick={off ? () => setTv({ mode: "channels" }) : back}
+                data-fx="none"
+                onClick={() => {
+                  if (!off) return back();
+                  fx.play("tv-on");
+                  setTv({ mode: "channels" });
+                }}
               />
             );
           if (id === "channel" && watching)
@@ -275,6 +286,7 @@ export function VideoControls({
             <button
               key={id}
               {...target}
+              data-fx="none"
               disabled={!!upload && uploads?.length === 1}
               onClick={() => skip(id === "next" ? 1 : -1)}
             />

@@ -3,6 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { MixPanel, showLevels } from "./mix-panel";
 import type { Spectrum, Mix } from "./spectrum";
 import type { Walker } from "./walking";
+import type { StudioSound } from "./studio-sound";
 import type { Cell, ModelView } from "./model-layout";
 import { CatmullRomCurve3, Group, InstancedMesh, Vector3 } from "three";
 import type { VersionId } from "@/lib/figure";
@@ -55,6 +56,8 @@ export type StudioState = {
   rave: boolean;
   failed: boolean;
   note: number | null;
+  fx: StudioSound;
+  performing: boolean;
 };
 const charcoal = "#222439";
 

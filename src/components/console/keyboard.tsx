@@ -88,6 +88,7 @@ export function Keyboard({
           <button
             key={name}
             data-note={i}
+            data-fx="none"
             aria-label={"Play " + name}
             style={style}
             onPointerEnter={(e) => {

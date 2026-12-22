@@ -78,6 +78,7 @@ export function MixControls({
           <button
             key={id}
             role="slider"
+            data-fx="none"
             aria-label={label}
             aria-orientation="vertical"
             aria-valuemin={0}
@@ -117,6 +118,7 @@ export function MixControls({
       {switches.map(({ id, x, label }) => (
         <button
           key={id}
+          data-fx="switch"
           aria-label={label}
           aria-pressed={id === "rave" ? rave : undefined}
           {...glow(id)}
