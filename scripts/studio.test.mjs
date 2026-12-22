@@ -20,7 +20,12 @@ import {
 } from "../src/lib/figure.ts";
 import { Attention, gait, rigScan } from "../src/components/console/stride.ts";
 import { pianoTone } from "../src/components/console/piano-tone.ts";
-import { readBands, Spectrum } from "../src/components/console/spectrum.ts";
+import {
+  effectValue,
+  flatMix,
+  readBands,
+  Spectrum,
+} from "../src/components/console/spectrum.ts";
 import { Walker, stops, chair } from "../src/components/console/walking.ts";
 import { screensaver } from "../src/components/console/display.ts";
 import {
@@ -106,6 +111,12 @@ test("the mixer clears the speaker and shelf on both desk layouts", () => {
     );
     assert.ok(distance > radius + 0.08);
     assert.ok(mixer[0] + radius < shelfX - 0.1);
+    // Follow the sight line from the far corner of the hardware to
+    // the underside of the lowest shelf, which overhangs the desk.
+    const pose = shot("mixer", arrangement(w, h));
+    const clearance = 2.38 - (mixer[1] + 0.31 * mixerScale);
+    const shift = (clearance * Math.sin(pose.azimuth)) / Math.tan(pose.pitch);
+    assert.ok(mixer[0] + radius - shift < shelfX - 1.255);
   }
 });
 
@@ -160,6 +171,7 @@ for (const [w, h] of screens) {
     for (const view of [
       "room",
       "desk",
+      "mixer",
       "player",
       "about",
       "badge",
@@ -754,10 +766,18 @@ test("character walks around furniture, sits, swivels and stands up on departure
   assert.deepEqual([w.x, w.z, w.seated], [chair.x, chair.z, 1]);
   assert.ok(Math.abs(w.chairYaw) < 0.001);
   assert.ok(Math.cos(w.yaw) < -0.999);
-  w.approach("player");
-  assert.equal(w.seated, 1);
+  for (const mode of ["player", "mixer"]) {
+    w.approach(mode);
+    assert.equal(w.seated, 1);
+    assert.equal(w.approaching, false);
+    assert.equal(backView(mode, false), "desk");
+  }
+  assert.equal(w.cushionLift, 0);
   visit("videos");
   assert.equal(w.crossLegged, 1);
+  assert.equal(w.cushionPressure, 1);
+  assert.equal(w.cushionLift, w.cushionHeight);
+  assert.ok(w.cushionHeight < 0.5);
   assert.ok(
     Math.abs(
       Math.hypot(w.x - television.at[0], w.z - television.at[2]) - metre,
@@ -1024,7 +1044,44 @@ test("the mixer separates bass and treble, decays in silence and resets on pause
   readBands(bins, 24, levels, 1);
   assert.ok(levels.every((x) => x < 0.001));
   let creates = 0;
+  const filters = [],
+    delays = [];
+  function param() {
+    return {
+      value: 0,
+      setTargetAtTime(v) {
+        this.value = v;
+      },
+    };
+  }
+  function connect(next) {
+    return next;
+  }
   const context = {
+    createBiquadFilter() {
+      const filter = {
+        frequency: param(),
+        gain: param(),
+        Q: param(),
+        connect,
+        disconnect() {},
+      };
+      filters.push(filter);
+      return filter;
+    },
+    createGain: () => ({ gain: param(), connect, disconnect() {} }),
+    createDelay() {
+      const delay = {
+        delayTime: param(),
+        connect,
+        disconnect() {
+          this.disconnected = true;
+        },
+      };
+      delays.push(delay);
+      return delay;
+    },
+
     state: "running",
     sampleRate: 48000,
     createMediaElementSource() {
@@ -1046,6 +1103,26 @@ test("the mixer separates bass and treble, decays in silence and resets on pause
   meter.connect(context, player);
   meter.connect(context, player);
   assert.equal(creates, 1);
+  assert.deepEqual(
+    filters.map((f) => f.type),
+    ["lowpass", "highpass", "lowshelf"],
+  );
+  assert.deepEqual(
+    filters.map((f) => f.frequency.value),
+    [24000, 0, 135],
+  );
+  meter.setMix({ low: 64, high: 42, bass: 50, echo: 60 });
+  assert.equal(filters[0].frequency.value, effectValue("low", 64));
+  assert.equal(filters[1].frequency.value, effectValue("high", 42));
+  assert.equal(filters[2].gain.value, 4.5);
+  meter.clearEcho();
+  assert.equal(delays[0].disconnected, true);
+  assert.equal(delays[1].delayTime.value, 0.265);
+  meter.setMix(flatMix);
+  assert.deepEqual(
+    filters.map((f) => f.frequency.value),
+    [24000, 0, 135],
+  );
   assert.ok(meter.sample(0.1, true)[0] > 0.6);
   assert.ok(meter.sample(0.1, false).every((x) => x === 0));
 });

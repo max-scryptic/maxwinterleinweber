@@ -28,6 +28,8 @@ import { sticker, projects } from "./projects";
 import { Block } from "./shapes";
 import { AudioRack } from "./audio-rack";
 import { Discs } from "./discs";
+import { Cushion } from "./cushion";
+import { ClubLights } from "./club-lights";
 import { Television } from "./television";
 import { Pixels } from "./pixels";
 import type { StudioState } from "./studio";
@@ -378,7 +380,9 @@ function Hardware({
 
   // Meter refresh only matters in views where the desk is visible.
   const interval =
-    studio.playing && ["desk", "room", "player"].includes(studio.view)
+    studio.rave ||
+    (studio.playing &&
+      ["desk", "room", "player", "mixer"].includes(studio.view))
       ? 40
       : studio.view === "desk"
         ? 66
@@ -473,7 +477,10 @@ function Hardware({
       trip.start = trip.current;
       trip.time = 0;
     }
-    const atDesk = studio.view === "desk" || studio.view === "player";
+    const atDesk =
+      studio.view === "desk" ||
+      studio.view === "player" ||
+      studio.view === "mixer";
     if (walker?.step(dt, still)) invalidate();
     if (walker?.approaching) {
       // Follow the walk and swivel first. Start the close-up from the last
@@ -515,7 +522,7 @@ function Hardware({
         actor.current.rotation.y = yaw * trip.turn;
         actor.current.position.set(
           walker?.x ?? maxAt[0],
-          0,
+          walker?.cushionLift ?? 0,
           walker?.z ?? maxAt[2],
         );
       }
@@ -576,51 +583,8 @@ function Hardware({
   }, -1);
   return (
     <group>
-      <hemisphereLight
-        args={[
-          studio.night ? "#7897ff" : "#afccff",
-          "#8a668a",
-          studio.night ? 1 : 1.46,
-        ]}
-      />
-      <directionalLight
-        position={[-14, 23, 6]}
-        color={studio.night ? "#92baff" : "#ffba84"}
-        intensity={studio.night ? 1.2 : 2.48}
-        castShadow
-        shadow-mapSize={[1536, 1536]}
-        shadow-camera-left={-36}
-        shadow-camera-right={36}
-        shadow-camera-top={34}
-        shadow-camera-bottom={-34}
-        shadow-camera-far={80}
-        shadow-bias={-0.00046}
-        shadow-normalBias={0.045}
-      />
-      <pointLight
-        position={[-0.8, 2.71, 1.28]}
-        color="#66eaff"
-        intensity={studio.night ? 13 : 7}
-        distance={6}
-      />
-      <pointLight
-        position={[-13, 6, 16]}
-        intensity={56}
-        distance={17}
-        color={studio.night ? "#adc5ff" : "#ffc593"}
-      />
-      <pointLight
-        position={[-10, 7, 1]}
-        intensity={124}
-        distance={24}
-        color={studio.night ? "#818aff" : "#ff9569"}
-      />
-      <pointLight
-        position={[14, 7, 1]}
-        intensity={96}
-        distance={20}
-        color="#ff9e59"
-      />
+      <ClubLights studio={studio} reduced={reduced} />
+      <Cushion walker={walker} />
       <Television
         mode={studio.tvMode}
         index={studio.channel}
@@ -692,6 +656,7 @@ export default function Scene(props: Props) {
             [
               "about",
               "player",
+              "mixer",
               "badge",
               "videos",
               "piano",

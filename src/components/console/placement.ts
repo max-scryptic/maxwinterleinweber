@@ -9,6 +9,7 @@ export type CartridgePose = {
 
 export const speakerYaw = -0.48;
 export const speakerSize: Point = [1.59, 2.53, 1.44];
+const mixerYaw = -0.69;
 export const mixerSize: Point = [2.85, 0.4, 2.09];
 
 // The positions stay put between visits, so an item can be found again.
@@ -107,6 +108,7 @@ export function arrangement(width: number, height: number) {
     keyboard,
     mixer,
     mixerScale,
+    mixerYaw,
     lamp,
   };
 }
