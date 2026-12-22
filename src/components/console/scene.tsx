@@ -310,6 +310,10 @@ const smooth = (x: number, a: number, b: number) =>
   MathUtils.smoothstep(x, a, b);
 const monitorScale = 1.05;
 const cartridgeSeated = 0.49;
+// Progress per second. The cartridge keeps time with its sound until it seats,
+// then the camera hurries to the screen. Ejecting runs at the first pace.
+const insertPace = 1 / 2.28;
+const zoomPace = 1 / 1.1;
 const { lerp } = MathUtils;
 
 // The visitor and seat share the desk fade in mouse mode. While walking,
@@ -449,9 +453,17 @@ function Hardware({
     const prev = progress.current;
     const still = reduced.matches;
     const dt = Math.min(delta, 0.09);
+    // Keep to the clock on a slow machine, or the wait for a website grows
+    // with every dropped frame. Only the first frame of a move needs the
+    // tighter limit, since its delta includes the idle time before it.
+    const real = Math.min(delta, 0.25);
+    const pace = inserted
+      ? lerp(insertPace, zoomPace, smooth(prev, cartridgeSeated, 0.65))
+      : -insertPace;
+    const resting = prev === Number(!inserted);
     const t = (progress.current = still
       ? Number(inserted)
-      : MathUtils.clamp(prev + (inserted ? dt : -dt) / 2.28, 0, 1));
+      : MathUtils.clamp(prev + (resting ? dt : real) * pace, 0, 1));
     const zoom = smooth(t, 0.54, 1);
 
     const moving = t > 0 && t < 1;
@@ -524,7 +536,10 @@ function Hardware({
       trip.startTurn = lerp(trip.startTurn, 1, mix);
       trip.startVisibility = lerp(trip.startVisibility, 1, mix);
       trip.startDesk = lerp(trip.startDesk, 0, mix);
-    } else trip.time = still ? 1 : Math.min(1, trip.time + dt / trip.duration);
+    } else
+      trip.time = still
+        ? 1
+        : Math.min(1, trip.time + (trip.time ? real : dt) / trip.duration);
     const standingUp =
       exploring &&
       trip.time === 1 &&

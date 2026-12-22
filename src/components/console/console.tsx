@@ -77,8 +77,9 @@ import styles from "./console.module.css";
 
 type Stage = "idle" | "loading" | "playing" | "dissolving" | "ejecting";
 
-// Start fetching the project while the cartridge travels. Keep the same
-// iframe when opening the dialog so navigation never restarts on arrival.
+// Start fetching the project on the click, before the camera or cartridge
+// moves. Keep the same iframe when opening the dialog so navigation never
+// restarts on arrival.
 function Screen({
   index,
   docked,
@@ -95,22 +96,33 @@ function Screen({
   const project = projects[index];
   const frame = useRef<HTMLIFrameElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
-  const [loaded, setLoaded] = useState(false);
-  // A cross-origin page owns its keyboard events. Cooperating sites can
-  // forward Escape from the focused page through the monitor helper.
+  // "waking" plays the switch-on animation. A site that only reports its full
+  // load after docking is already on show, so it goes straight to "on".
+  const [screen, setScreen] = useState<"waiting" | "waking" | "on">("waiting");
+  const origin = new URL(project.url).origin;
+  // Turn on the pixel cursor inside a site that carries the monitor helper.
+  function greet() {
+    frame.current?.contentWindow?.postMessage("studio:monitor", origin);
+  }
+  // A cross-origin page owns its cursor and keyboard events. Cooperating
+  // sites announce themselves before their first paint, on every page they
+  // open, and can forward Escape from the focused page.
+  const receive = useEffectEvent((event: MessageEvent) => {
+    if (
+      event.source !== frame.current?.contentWindow ||
+      event.origin !== origin
+    )
+      return;
+    if (event.data === "studio:ready") {
+      greet();
+      setScreen((state) => (state === "waiting" ? "waking" : state));
+    } else if (event.data === "studio:eject" && docked && !dissolving) eject();
+  });
   useEffect(() => {
-    if (!docked || dissolving) return;
-    function receive(event: MessageEvent) {
-      if (
-        event.source === frame.current?.contentWindow &&
-        event.origin === new URL(project.url).origin &&
-        event.data === "studio:eject"
-      )
-        eject();
-    }
-    window.addEventListener("message", receive);
-    return () => window.removeEventListener("message", receive);
-  }, [docked, dissolving, eject, project.url]);
+    const listen = (event: MessageEvent) => receive(event);
+    window.addEventListener("message", listen);
+    return () => window.removeEventListener("message", listen);
+  }, []);
   useLayoutEffect(() => {
     if (!docked) return;
     const element = dialog.current!;
@@ -135,27 +147,17 @@ function Screen({
     <dialog
       ref={dialog}
       inert={dissolving}
-      data-loading={!loaded || undefined}
+      data-screen={screen}
       onCancel={(e) => {
         e.preventDefault();
         eject();
       }}
       className={styles.monitor}
       aria-label={project.name + " monitor"}
-      onPointerMove={(event) => {
-        // Pointer events inside a remote frame stay in that document. Track
-        // the local bezel instead, including fast crossings of the glass.
-        const screen = frame.current;
-        if (!screen || event.pointerType !== "mouse") return;
-        const rect = screen.getBoundingClientRect();
-        const style = screen.parentElement!.style;
-        style.setProperty("--cursor-x", event.clientX - rect.left - 2 + "px");
-        style.setProperty("--cursor-y", event.clientY - rect.top - 2 + "px");
-      }}
     >
       <nav aria-label="Monitor controls">
         <strong>{project.name}</strong>
-        {!loaded && (
+        {screen === "waiting" && (
           <Spinner
             aria-label="Loading website"
             className="size-4 shrink-0 motion-reduce:animate-none"
@@ -182,13 +184,11 @@ function Screen({
           src={project.url}
           allowFullScreen
           onLoad={() => {
-            if (!dissolving) {
-              setLoaded(true);
-              frame.current?.contentWindow?.postMessage(
-                "studio:monitor",
-                new URL(project.url).origin,
-              );
-            }
+            if (dissolving) return;
+            greet();
+            setScreen((state) =>
+              state !== "waiting" ? state : docked ? "on" : "waking",
+            );
           }}
         />
       </div>
@@ -220,6 +220,8 @@ export function Console({
     () => viewFromSearch(window.location.search) ?? "room",
   );
   const pending = useRef<DeskSelection | null>(null);
+  // The cartridge picked from across the room, already loading its site.
+  const [queued, setQueued] = useState<number | null>(null);
   const [arrived, setArrived] = useState<View | null>(view);
   const atModel = view === "activity" && arrived === view;
   const [city, setCity] = useState(true);
@@ -275,6 +277,7 @@ export function Console({
   const busy = stage !== "idle";
   const turnedBack = useRef(false);
   const inserted = busy && stage !== "ejecting";
+  const screening = inserted ? index : queued;
   const beginPullback = useCallback(() => setStage("ejecting"), []);
 
   useEffect(() => {
@@ -433,6 +436,7 @@ export function Console({
       if (busy) return;
       setShutdown(null);
       pending.current = null;
+      setQueued(null);
       if (next !== "videos") setTv({ mode: "off" });
       else
         setTv((state) =>
@@ -560,6 +564,7 @@ export function Console({
     const selection = pending.current;
     if (!selection) return;
     pending.current = null;
+    setQueued(null);
     if (destination !== "desk") return;
     if (selection.kind === "cd") music(0, selection.index);
     else toggle(selection.index);
@@ -819,6 +824,7 @@ export function Console({
               if (selection.kind === "cd") prepareMusic();
               go("desk");
               pending.current = selection;
+              if (selection.kind !== "cd") setQueued(selection.index);
             }}
           />
         )}
@@ -1134,10 +1140,11 @@ export function Console({
             scrub={scrub}
           />
         )}
-      {inserted && (
+      {screening !== null && (
         <Screen
-          index={index}
-          docked={stage !== "loading"}
+          key={screening}
+          index={screening}
+          docked={inserted && stage !== "loading"}
           eject={() => toggle()}
           dissolving={stage === "dissolving"}
           onDissolved={beginPullback}

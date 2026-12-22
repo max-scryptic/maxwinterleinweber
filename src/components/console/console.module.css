@@ -126,20 +126,33 @@ body:has(.frame) {
   flex-direction: column;
   padding: 0 1.5vw 1.5vw;
 }
+/* Lay the site out at full size while the cartridge travels, so it is ready
+   to show the moment the camera arrives. */
+.monitor,
 .monitor[open] {
   display: flex;
 }
-/* Leave the 3D loader visible behind slow sites. Eject and Open site
-   remain available even if the embedded page never finishes loading. */
-.monitor:not([data-loading])::before {
+.monitor:not([open]) {
+  visibility: hidden;
+  pointer-events: none;
+}
+/* Leave the 3D loader visible behind slow sites, and let the page draw over it
+   as it arrives. Eject and Open site remain available even if the embedded
+   page never finishes loading. */
+.monitor:not([data-screen="waiting"])::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   background: linear-gradient(177deg, #f1ebdd, #beb6a6);
 }
-.monitor[data-loading] .glass {
-  visibility: hidden;
+.monitor[data-screen="waiting"] .glass {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.monitor[data-screen="waiting"] iframe {
+  background: transparent;
 }
 @media (prefers-reduced-motion: no-preference) {
   .monitor[open] nav {
@@ -147,7 +160,7 @@ body:has(.frame) {
     animation-play-state: var(--reveal, running);
   }
   .monitor[open]::before,
-  .monitor[open]:not([data-loading]) .glass {
+  .monitor[open][data-screen="waking"] .glass {
     animation: revealWebsite 380ms cubic-bezier(0.22, 0.7, 0.32, 1);
     animation-play-state: var(--reveal, running);
   }
@@ -241,28 +254,14 @@ body:has(.frame) {
   height: 100%;
   background: white;
 }
-/* The website owns input while the mouse is over it. Park its pointer just
-   inside the glass when the visitor moves out to the physical controls. */
+/* One pointer for the whole monitor. The website owns the cursor over its own
+   page, so each cartridge site turns on the same one (see the README). */
 @media (hover: hover) and (pointer: fine) {
-  .glass,
-  .glass iframe {
+  .monitor,
+  .monitor * {
     cursor:
       url("/monitor-cursor.svg") 2 2,
       auto;
-  }
-  .glass::before {
-    content: "";
-    position: absolute;
-    pointer-events: none;
-    width: 32px;
-    height: 32px;
-    background: url("/monitor-cursor.svg") no-repeat;
-    left: clamp(6px, var(--cursor-x, 50%), 100% - 38px);
-    top: clamp(6px, var(--cursor-y, 6px), 100% - 38px);
-    z-index: 1;
-  }
-  .glass:hover::before {
-    display: none;
   }
 }
 @media (max-width: 760px) {

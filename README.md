@@ -37,12 +37,17 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 ## Studio monitor
 
-Each cartridge loads its project in an iframe. The studio owns the bezel and controls. The embedded page owns the pointer and keyboard events while it has focus. The pixel pointer stays inside the glass when the mouse moves onto the bezel. The original Open site and Eject buttons remain available above the screen.
+Each cartridge loads its project in an iframe. The studio owns the bezel and controls. The embedded page owns the pointer and keyboard events while it has focus, so the pixel cursor over the bezel can't reach the page by itself. The original Open site and Eject buttons remain available above the screen.
 
-To opt a cartridge site into the pixel cursor and Escape handling inside its page, load this script on that site before the window load event.
+The iframe starts loading on the click, before the camera moves, and the monitor shows the page as it arrives rather than waiting for its last image or script.
+
+Each cartridge site carries a small script in its `<head>` that turns on the same cursor inside its page: `studio-monitor.tsx` in the five Next.js sites and `website/studio-monitor.js` in Get Out Of Bed. A new cartridge site can copy one of those, or load the hosted version, which also forwards Escape to eject.
 
 ```html
-<script defer src="https://maxwinterleinweber.com/studio-monitor.js"></script>
+<script src="https://maxwinterleinweber.com/studio-monitor.js"></script>
 ```
 
-The helper stays inactive on direct visits. It accepts the monitor handshake only from the production portfolio origin or its www alias. The portfolio accepts eject requests only from the active iframe and the origin in `src/components/console/projects.ts`. Use the final URL after redirects for that entry.
+1. The page posts `studio:ready` to its parent before its first paint, and the monitor switches its screen on.
+2. The studio replies with `studio:monitor`, and the page changes its cursor.
+
+The script stays inactive on direct visits. It accepts the reply only from the production portfolio origin or its www alias. The portfolio accepts messages only from the active iframe and the origin in `src/components/console/projects.ts`. Use the final URL after redirects for that entry. After changing `public/monitor-cursor.svg`, update the copy inside each script.
