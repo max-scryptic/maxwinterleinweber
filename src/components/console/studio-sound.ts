@@ -5,7 +5,6 @@ export type Cue =
   | "tap"
   | "switch"
   | "paper"
-  | "hologram"
   | "lamp-on"
   | "lamp-off"
   | "tv-on"

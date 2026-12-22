@@ -234,7 +234,7 @@ export function ModelControls({
               direction === 1 ? "Spin skyline left" : "Spin skyline right"
             }
             style={panel(base.readoutX - direction * base.arrowX, 0.95, 0.92)}
-            data-fx="hologram"
+            data-fx="switch"
             {...glow("spin-" + direction)}
             onClick={() => rotate(-direction)}
           />
@@ -242,7 +242,7 @@ export function ModelControls({
       <button
         aria-label={base.city ? "Show contribution grid" : "Show city skyline"}
         style={panel(base.switchX, base.switchWidth, 0.95)}
-        data-fx="hologram"
+        data-fx="switch"
         {...glow("projection-switch")}
         onClick={switchView}
       />

@@ -19,7 +19,6 @@ export const cues: Record<Cue, Layer[]> = {
   tap: [{ clip: "tap", vary: 0.04 }],
   switch: [{ clip: "switch", vary: 0.03 }],
   paper: [{ clip: takes("paper", 3), vary: 0.05 }],
-  hologram: [{ clip: "hologram" }],
   "lamp-on": [{ clip: "lamp-on" }],
   "lamp-off": [{ clip: "lamp-off" }],
   "tv-on": [{ clip: "tv-on" }, { clip: "tv-warm", at: 0.12 }],

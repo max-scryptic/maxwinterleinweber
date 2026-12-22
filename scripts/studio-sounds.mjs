@@ -20,7 +20,6 @@ const cuts = {
   "paper-1": { from: 885858, start: 0.12, end: 1.09, level: -33, low: 150 },
   "paper-2": { from: 431871, start: 0.06, end: 0.72, level: -33, low: 150 },
   "paper-3": { from: 59879, start: 0.5, end: 1.35, level: -33, low: 150 },
-  hologram: { from: 627794, start: 0.062, end: 0.49, level: -37, out: 0.3 },
   "lamp-on": { from: 235540, start: 4.133, end: 4.38, level: -30, low: 100 },
   "lamp-off": { from: 235540, start: 5.538, end: 5.79, level: -31, low: 100 },
   "tv-on": { from: 693859, start: 0.025, end: 0.37, level: -29, low: 80 },
