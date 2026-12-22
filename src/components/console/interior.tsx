@@ -7,7 +7,14 @@ import {
 } from "react";
 import { useGLTF } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Box3, Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
+import {
+  Box3,
+  Group,
+  MathUtils,
+  Mesh,
+  MeshStandardMaterial,
+  Vector3,
+} from "three";
 import { HEIGHT, roomModel, versionOf } from "@/lib/figure";
 import { assemblyProgress } from "@/lib/piano-goal";
 import type { Layout } from "./placement";
@@ -54,6 +61,8 @@ function Max({
   useEffect(() => onScanReady(id), [id, onScanReady]);
   const { scene } = useGLTF(scan.url);
   const attention = useMemo(() => new Attention(), []);
+  const facing = useRef<Group>(null);
+  const [palm, ahead] = useMemo(() => [new Vector3(), new Vector3()], []);
   const reduced = useMemo(
     () => window.matchMedia("(prefers-reduced-motion: reduce)"),
     [],
@@ -121,13 +130,41 @@ function Max({
       frame.legs[0].elbow += 0.085 * studio.fx.hand("right");
       frame.legs[1].elbow += 0.085 * studio.fx.hand("left");
     }
-    rig?.pose(frame, attention);
+    const { sip } = studio;
+    sip.step(delta, reduced.matches, (cue) => studio.fx.play(cue));
+    const { arm, raise, tip } = sip.pose;
+    rig?.pose(
+      frame,
+      sip.active
+        ? {
+            yaw: attention.yaw * (1 - arm),
+            pitch: attention.pitch * (1 - arm) - 0.13 * tip,
+            shift: attention.shift,
+            breath: attention.breath,
+          }
+        : attention,
+    );
+    // From in front of the chest up to the mouth.
+    if (sip.active)
+      rig?.reach(
+        [
+          MathUtils.lerp(-0.075, -0.052, raise),
+          MathUtils.lerp(0.71, 0.852, raise),
+          MathUtils.lerp(0.17, 0.112, raise),
+        ],
+        arm,
+      );
     body.current.rotation.set(frame.lean, frame.twist, 0, "YXZ");
     body.current.position.set(
       frame.sway + attention.shift,
       -frame.drop + attention.breath,
       -frame.back,
     );
+    if (sip.active && facing.current) {
+      rig?.hand(palm);
+      facing.current.getWorldDirection(ahead);
+      sip.hold(palm, Math.atan2(ahead.x, ahead.z));
+    }
   });
   useEffect(() => () => rig?.dispose(), [rig]);
   useEffect(
@@ -139,6 +176,7 @@ function Max({
   );
   return (
     <group
+      ref={facing}
       name="about"
       position={maxAt}
       rotation={[0, isScan(studio.view) ? studio.angle - 0.18 : -0.27, 0]}

@@ -16,7 +16,13 @@ import { Spinner } from "../ui/spinner";
 import { profiles } from "../social-links";
 import { SavingsControl } from "./savings-control";
 import type { Track } from "@/lib/music";
-import { discPosition, type Layout, type Point } from "./placement";
+import {
+  discPosition,
+  mugAt,
+  raise,
+  type Layout,
+  type Point,
+} from "./placement";
 import { projects } from "./projects";
 import {
   backView,
@@ -155,11 +161,13 @@ export function Hotspots({
   tracks,
   track,
   insert,
+  sip,
   go,
   highlight,
 }: {
   layout: Layout;
   pan: number;
+  sip: () => void;
   tracks: Track[];
   track: number | null;
   insert: (selection: DeskSelection) => void;
@@ -223,6 +231,7 @@ export function Hotspots({
     );
   }
   const mixer = place(layout.mixer, 2.15, 1.4);
+  const mug = place(raise(mugAt(layout), 0.55), 1.4, 1.5);
   const tv = place(television.at, 6.1, 4.2, -0.09);
   return (
     <div className={styles.hotspots}>
@@ -275,6 +284,20 @@ export function Hotspots({
               "Play " + title,
               place(discPosition(layout, index), 1.66, 0.77),
             ),
+      )}
+      {mug.left > 0 && mug.left < layout.width && (
+        <button
+          aria-label="Coffee. Give Max a sip"
+          data-tag="Coffee"
+          data-fx="none"
+          {...glow("mug")}
+          style={{
+            ...mug,
+            width: Math.max(26, mug.width),
+            height: Math.max(26, mug.height),
+          }}
+          onClick={sip}
+        />
       )}
       <a
         style={place(layout.poster, 2.4, 3, -0.13)}

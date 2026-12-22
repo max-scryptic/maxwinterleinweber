@@ -17,6 +17,10 @@ export type Cue =
   | "disc-seat"
   | "disc-out"
   | "disc-down"
+  | "mug-up"
+  | "mug-down"
+  | "sip"
+  | "thunder"
   | "step-wood"
   | "step-rug"
   | "step-cushion";
@@ -87,8 +91,11 @@ export function grandTone(midi: number, rate = 24000) {
 export class StudioSound {
   private graph?: Graph;
   private tones = new Map<number, AudioBuffer>();
-  private audible = { sound: true, effects: true, hidden: false };
+  private audible;
   private shower = 0;
+  constructor(sound = true, effects = true) {
+    this.audible = { sound, effects, hidden: false };
+  }
   private foot = 0;
   // Keys held down for the scene to light, by the time they come back up.
   readonly keys = new Map<number, number>();
@@ -284,6 +291,26 @@ export class StudioSound {
         this.hiss(0, 0.018, 0.16, 4300, 3400, 2.4);
         this.hiss(0.05, 0.014, 0.08, 5000, 4200, 2.6);
         break;
+      case "mug-up":
+        this.tone(0, 0.16, 0.05, 1480, 1440);
+        this.tone(0, 0.1, 0.025, 3150, 3100);
+        this.hiss(0, 0.02, 0.09, 2600, 2000, 2);
+        break;
+      case "mug-down":
+        this.tone(0, 0.06, 0.13, 210, 130);
+        this.tone(0, 0.12, 0.045, 1240, 1210);
+        this.hiss(0, 0.025, 0.14, 1900, 1300, 1.6);
+        break;
+      case "sip":
+        this.hiss(0, 0.42, 0.07, 1300, 3400, 2.4, "bandpass", 0.16);
+        this.hiss(0.04, 0.36, 0.035, 5200, 7000, 1.2, "bandpass", 0.12);
+        // Then a swallow.
+        this.tone(0.62, 0.09, 0.06, 190, 105, "sine", 0.02);
+        break;
+      case "thunder":
+        this.hiss(0, 3.4, 0.62, 190, 62, 0.6, "lowpass", 0.35);
+        this.hiss(0.7, 2.6, 0.4, 120, 48, 0.8, "lowpass", 0.5);
+        break;
       case "step-wood":
       case "step-rug":
       case "step-cushion": {
@@ -318,8 +345,12 @@ export class StudioSound {
     return this.graph?.ctx.state === "running";
   }
 
+  ambient(cue: Cue) {
+    if (this.running) this.play(cue);
+  }
+
   step(surface: Surface) {
-    if (this.running) this.play(`step-${surface}`);
+    this.ambient(`step-${surface}`);
   }
 
   private startRain({ ctx, noise, rain }: Graph) {

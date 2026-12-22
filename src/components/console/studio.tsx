@@ -10,7 +10,11 @@ import type { VersionId } from "@/lib/figure";
 import type { TvState, View } from "./views";
 import type { Track } from "@/lib/music";
 import { Block } from "./shapes";
+import type { Sip } from "./coffee";
+import type { Sky } from "./sky";
+import { Mug } from "./mug";
 import {
+  mugAt,
   pianoKeys,
   speakerSize,
   speakerYaw,
@@ -42,7 +46,8 @@ export type StudioState = {
   angle: number;
   scan: VersionId;
   onScanReady: (scan: VersionId) => void;
-  night: boolean;
+  sky: Sky;
+  sip: Sip;
   highlight: string | null;
   tracks: Track[];
   track: number | null;
@@ -288,24 +293,7 @@ export function AudioGear({
       >
         <Headphones />
       </group>
-      <group position={l.compact ? [3.67, 0, 5.1] : [5.67, 0, 4.68]}>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-0.27, 0.014, 0.25]}>
-          <ringGeometry args={[0.46, 0.51, 26]} />
-          <meshStandardMaterial color="#68383a" />
-        </mesh>
-        <mesh castShadow position={[0, 0.53, 0]}>
-          <cylinderGeometry args={[0.47, 0.39, 1.06, 16]} />
-          <meshStandardMaterial color="#f0cf9b" />
-        </mesh>
-        <mesh position={[0, 1.06, 0]}>
-          <cylinderGeometry args={[0.39, 0.4, 0.02, 16]} />
-          <meshStandardMaterial color="#311a2d" />
-        </mesh>
-        <mesh position={[0.48, 0.54, 0]}>
-          <torusGeometry args={[0.28, 0.076, 6, 18]} />
-          <meshStandardMaterial color="#f0cf9b" />
-        </mesh>
-      </group>
+      <Mug at={mugAt(l)} sip={studio.sip} />
       <Cord
         points={[
           [l.speaker[0], 0.43, -1.7],

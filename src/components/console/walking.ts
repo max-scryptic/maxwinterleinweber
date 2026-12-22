@@ -218,6 +218,46 @@ export class Walker {
     );
   }
 
+  // The closest place to stand. A click on the piano or the desk means going
+  // over to it, not through it.
+  private clearest(x: number, z: number): Point2 | undefined {
+    x = Math.max(-63, Math.min(29, x));
+    z = Math.max(-1.4, Math.min(58, z));
+    if (this.clearFloor(x, z)) return [x, z];
+    let best: Point2 | undefined,
+      nearest = Infinity;
+    for (const { points } of this.obstacles)
+      points.forEach(([ax, az], i) => {
+        const [bx, bz] = points[(i + 1) % points.length];
+        const length = (bx - ax) ** 2 + (bz - az) ** 2;
+        const along = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / length;
+        // Try the corners too, in case another object covers the middle.
+        for (const t of [Math.max(0, Math.min(1, along)), 0, 1]) {
+          const px = ax + (bx - ax) * t,
+            pz = az + (bz - az) * t;
+          const distance = Math.hypot(px - x, pz - z);
+          if (distance < nearest && this.clearFloor(px, pz)) {
+            nearest = distance;
+            best = [px, pz];
+          }
+        }
+      });
+    return best;
+  }
+
+  // Stroll to a point on the floor. Steering by hand takes over at any time.
+  walkTo(x: number, z: number) {
+    if (this.approaching || this.sitting) return false;
+    this.move(0, 0);
+    const to = this.clearest(x, z);
+    if (to) this.stroll = this.path(to);
+    return this.stroll.length > 0;
+  }
+  private stroll: Point2[] = [];
+  get heading(): Point2 | undefined {
+    return this.stroll.at(-1);
+  }
+
   nearby(x = this.x, z = this.z): Stop | null {
     if (x <= -9.6 && x >= -19 && z < 5) return "window";
     if (x < -12 && x > -26 && z >= 3 && z < 20) return "videos";
@@ -396,6 +436,24 @@ export class Walker {
     return this.sitting;
   }
 
+  private travel(route: Point2[], dt: number) {
+    if (!route.length) return false;
+    const [a, b] = route[0];
+    const distance = Math.hypot(a - this.x, b - this.z);
+    const travel = Math.min(10 * dt, distance);
+    if (distance > 0) {
+      this.face(Math.atan2(a - this.x, b - this.z), dt);
+      this.x += ((a - this.x) * travel) / distance;
+      this.z += ((b - this.z) * travel) / distance;
+    }
+    this.advance(travel, dt);
+    if (travel === distance) {
+      [this.x, this.z] = [a, b];
+      route.shift();
+    }
+    return true;
+  }
+
   private arrive(dt: number, instant: boolean) {
     const target = this.destination!;
     if (instant) {
@@ -404,23 +462,7 @@ export class Walker {
       this.yaw = target.yaw;
       this.stride = 0;
     }
-    const waypoint = this.route[0];
-    if (waypoint) {
-      const [a, b] = waypoint;
-      const distance = Math.hypot(a - this.x, b - this.z);
-      const travel = Math.min(10 * dt, distance);
-      if (distance > 0) {
-        this.face(Math.atan2(a - this.x, b - this.z), dt);
-        this.x += ((a - this.x) * travel) / distance;
-        this.z += ((b - this.z) * travel) / distance;
-      }
-      this.advance(travel, dt);
-      if (travel === distance) {
-        [this.x, this.z] = waypoint;
-        this.route.shift();
-      }
-      return true;
-    }
+    if (this.travel(this.route, dt)) return true;
     if (target !== this.piano) {
       this.advance(0, dt);
       this.face(target.yaw, dt);
@@ -504,6 +546,7 @@ export class Walker {
   private tapTime = 0;
   move(x: number, y: number, tap = false) {
     this.tapTime = tap ? 0.16 : 0;
+    this.stroll = [];
     this.horizontal = x;
     this.vertical = y;
     this.wake?.();
@@ -570,6 +613,17 @@ export class Walker {
     }
     if (this.destination) return this.arrive(dt, instant);
     if (this.sitting) return false;
+    if (this.stroll.length) {
+      const stop = this.nearby();
+      const end = this.heading!;
+      if (instant) {
+        [this.x, this.z] = end;
+        this.stroll = [];
+        this.stride = 0;
+      } else this.travel(this.stroll, dt);
+      if (this.nearby() !== stop) this.changed?.(this.nearby());
+      return true;
+    }
     const tapping = this.tapTime > 0;
     if (tapping) {
       dt = Math.min(dt, this.tapTime, 0.075);

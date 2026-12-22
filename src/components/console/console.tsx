@@ -18,6 +18,9 @@ import { Spectrum, flatMix } from "./spectrum";
 import { Keyboard } from "./keyboard";
 import { GrandKeyboard } from "./grand-piano";
 import { ObjectTag, useObjectTag } from "./object-tag";
+import { Sip } from "./coffee";
+import { savedSwitch, saveSwitch } from "./settings";
+import { useSky } from "./use-sky";
 import { StudioSound, type Cue } from "./studio-sound";
 import { historyDepth, viewFromSearch, visit } from "./studio-url";
 import Scene from "./scene";
@@ -31,7 +34,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   useCallback,
   useEffectEvent,
 } from "react";
@@ -50,6 +52,8 @@ import { roomModel, rememberModel, type VersionId } from "@/lib/figure";
 import {
   backView,
   walkSpace,
+  floor,
+  groundPoint,
   project,
   cdPanel,
   transports,
@@ -62,8 +66,14 @@ import {
   type TvState,
   type View,
 } from "./views";
-import { currentTheme, watchTheme } from "@/lib/theme";
-import { arrangement, cartTarget, target, discPosition } from "./placement";
+import {
+  arrangement,
+  cartTarget,
+  target,
+  discPosition,
+  mugAt,
+  raise,
+} from "./placement";
 import styles from "./console.module.css";
 
 type Stage = "idle" | "loading" | "playing" | "dissolving" | "ejecting";
@@ -196,6 +206,7 @@ export function Console({
   onReady,
 }: StudioProps) {
   const [walker, setWalker] = useState<Walker | null>(null);
+  const [strolled, setStrolled] = useState(false);
   const [tv, setTv] = useState<TvState>({ mode: "off" });
   const [shutdown, setShutdown] = useState<View | null>(null);
   const [scan, setScan] = useState<VersionId>(roomModel);
@@ -218,8 +229,8 @@ export function Console({
   const [angle, setAngle] = useState(0);
   const drag = useRef<{ x: number; from: number; moved: boolean } | null>(null);
   const [glow, setGlow] = useState<string | null>(null);
-  const night =
-    useSyncExternalStore(watchTheme, currentTheme, () => "light") === "dark";
+  const sky = useSky();
+  const [sip] = useState(() => new Sip());
   function highlight(element: HTMLElement) {
     setGlow(element.dataset.object ?? null);
   }
@@ -235,8 +246,9 @@ export function Console({
   const [mix, setMix] = useState(flatMix);
   const [rave, setRave] = useState(false);
   const [spectrum] = useState(() => new Spectrum());
-  const [fx] = useState(() => new StudioSound());
-  const [effects, setEffects] = useState(true);
+  const [sound, setSound] = useState(() => savedSwitch("sound"));
+  const [effects, setEffects] = useState(() => savedSwitch("effects"));
+  const [fx] = useState(() => new StudioSound(sound, effects));
   const { tag, handlers: tagHandlers, clear: clearTag } = useObjectTag();
   // Max plays while he sits at the grand. He makes way for the CD player,
   // and for a visitor who reaches over and plays the keys.
@@ -253,7 +265,6 @@ export function Console({
   }
 
   const [index, select] = useState(0);
-  const [sound, setSound] = useState(true);
   const [stage, setStage] = useState<Stage>("idle");
   const [fontReady, setFontReady] = useState(false);
   const audio = useRef<AudioContext | null>(null);
@@ -416,6 +427,7 @@ export function Console({
     if (sound) player.current?.pause();
     fx.setAudible({ sound: !sound });
     setSound(!sound);
+    saveSwitch("sound", !sound);
   }
 
   function toggleLight(on: boolean, change: (on: boolean) => void) {
@@ -571,6 +583,7 @@ export function Console({
   function enterCharacter() {
     setGlow(null);
     drag.current = null;
+    setStrolled(false);
     setWalker(new Walker(walkSpace, layout));
   }
   useWalkShortcut(walkEntry, inRoom && !walker, enterCharacter);
@@ -583,6 +596,11 @@ export function Console({
       ((current < 0 ? (hover ?? index) : current) + step + projects.length) %
       projects.length;
     buttons.current[next]?.focus();
+  }
+
+  function takeSip() {
+    setGlow(null);
+    sip.start();
   }
 
   function playGuest() {
@@ -620,11 +638,22 @@ export function Console({
               activate={activate}
               exit={() => setWalker(null)}
               lit={floorLight}
+              strolled={strolled}
             />
           )}
         </>
       )}
       {ready && !busy && <Navigation view={view} go={go} watching={watching} />}
+      {ready && view === "window" && arrived === view && sky.weather && (
+        <a
+          className={styles.weather}
+          href="https://open-meteo.com/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <b>{sky.weather.label} near you</b> Weather by Open-Meteo
+        </a>
+      )}
       <div className={styles.header} hidden={busy || !ready} inert={busy}>
         {ready && track !== null && view !== "player" && (
           <button
@@ -660,6 +689,7 @@ export function Console({
             fx.setAudible({ effects: !effects });
             if (!effects) fx.play("switch");
             setEffects(!effects);
+            saveSwitch("effects", !effects);
           }}
         >
           <AudioWaveform size={18} />
@@ -684,6 +714,18 @@ export function Console({
         data-pannable={
           (view === "window" && windowFrame(layout).travel > 0) || undefined
         }
+        data-walkable={(walker && inRoom) || undefined}
+        onClick={(e) => {
+          if (!walker || !inRoom) return;
+          const box = e.currentTarget.getBoundingClientRect();
+          const [x, z] = groundPoint(
+            walker.follow(layout),
+            e.clientX - box.left - box.width / 2,
+            e.clientY - box.top - box.height / 2,
+            floor,
+          );
+          if (walker.walkTo(x, z)) setStrolled(true);
+        }}
         data-view={isScan(view) ? "scans" : view === "savings" ? "piano" : view}
         onPointerDown={(e) => {
           if (
@@ -748,7 +790,8 @@ export function Console({
                   scan,
                   onScanReady: setLoadedScan,
                   preview,
-                  night,
+                  sky,
+                  sip,
                   light,
                   floorLight,
                   playing,
@@ -792,6 +835,7 @@ export function Console({
             pan={shift}
             highlight={setGlow}
             go={go}
+            sip={takeSip}
             tracks={tracks}
             track={track}
             insert={(selection) => {
@@ -1005,6 +1049,14 @@ export function Console({
                 aria-pressed={light}
                 onClick={() => toggleLight(!light, setLight)}
                 style={target(layout, layout.lamp, 1.7, 1.92)}
+              />
+              <button
+                data-object="mug"
+                data-tag="Coffee"
+                data-fx="none"
+                aria-label="Coffee. Give Max a sip"
+                onClick={takeSip}
+                style={target(layout, raise(mugAt(layout), 0.55), 1.4, 1.4)}
               />
               <button
                 data-object="mixer"

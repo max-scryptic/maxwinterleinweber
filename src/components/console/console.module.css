@@ -590,6 +590,31 @@ body:has(.room[data-busy="true"]) {
 .stage:is([data-view="piano"], [data-view="scans"], [data-pannable]):active {
   cursor: grabbing;
 }
+.stage[data-walkable] {
+  cursor: pointer;
+}
+.weather {
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--edge) + 54px);
+  left: var(--edge);
+  padding: 8px 13px;
+  border: var(--line);
+  border-radius: 20px;
+  background: var(--glass);
+  font-size: 11px;
+  line-height: 1.35;
+  color: #d8cfd8;
+}
+.weather b {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff1dc;
+}
+.weather:is(:hover, :focus-visible) {
+  background: #39364c;
+}
 .pan {
   position: absolute;
   bottom: calc(var(--edge) + 77px);
@@ -1040,6 +1065,8 @@ body:has(.room[data-busy="true"]) {
   color: #271c30;
 }
 .walkAction {
+  /* A tap on the hint is a tap on the floor behind it. */
+  pointer-events: none;
   position: absolute;
   bottom: calc(var(--edge) + 76px);
   left: 50%;
@@ -1057,7 +1084,15 @@ body:has(.room[data-busy="true"]) {
     0 1px 5px #000,
     0 2px 4px #000;
 }
+.walkAction em {
+  display: none;
+  font-style: normal;
+  text-shadow:
+    0 1px 5px #000,
+    0 2px 4px #000;
+}
 .walkAction button {
+  pointer-events: auto;
   position: static;
   min-height: 44px;
   gap: 9px;
@@ -1102,6 +1137,9 @@ body:has(.room[data-busy="true"]) {
   .walkAction span,
   .walkAction kbd {
     display: none;
+  }
+  .walkAction em {
+    display: block;
   }
   .walkAction {
     right: var(--edge);

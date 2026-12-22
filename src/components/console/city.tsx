@@ -1,14 +1,10 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
-import {
-  Group,
-  RepeatWrapping,
-  MeshBasicMaterial,
-  type CanvasTexture,
-} from "three";
+import { Group, type CanvasTexture } from "three";
 import { bridge, facade, harbor } from "./harbor";
-import { art } from "./shapes";
+import { overcast, type Phase, type Sky } from "./sky";
 import type { StudioSound } from "./studio-sound";
+import { WindowWeather } from "./window-weather";
 import { back, windowFramePitch } from "./views";
 
 function useMap(texture: CanvasTexture) {
@@ -49,22 +45,31 @@ function Apartments({
   x,
   h,
   w,
-  night,
+  phase,
+  snow,
   slope,
 }: {
   x: number;
   h: number;
   w: number;
-  night: boolean;
+  phase: Phase;
+  snow: boolean;
   slope: number;
 }) {
   const map = useMap(
     useMemo(
-      () => facade(Math.round(x * 10) + 200, Math.round(h * 3.1), night),
-      [x, h, night],
+      () => facade(Math.round(x * 10) + 200, Math.round(h * 3.1), phase),
+      [x, h, phase],
     ),
   );
-  const trim = night ? "#9d83b7" : "#faab7d";
+  const trim = {
+    night: "#9d83b7",
+    sunrise: "#ffc7a2",
+    day: "#c79f86",
+    sunset: "#faab7d",
+  }[phase];
+  // Snow settles on the ledges and the plant room.
+  const ledge = snow ? "#e9effb" : trim;
   return (
     <group position={[x, -1.65 * slope, -1.65]} rotation={[0, -0.17, 0]}>
       <mesh position={[0, h / 2, 0]}>
@@ -72,8 +77,14 @@ function Apartments({
         <meshBasicMaterial map={map} />
       </mesh>
       <Brick y={h} w={w + 0.065} h={0.12} d={0.88} color="#191933" />
-      <Brick y={h + 0.07} w={w + 0.075} h={0.029} d={0.89} color={trim} />
-      <Brick y={h + 0.095} w={w - 0.038} h={0.03} d={0.78} color="#453959" />
+      <Brick y={h + 0.07} w={w + 0.075} h={0.029} d={0.89} color={ledge} />
+      <Brick
+        y={h + 0.095}
+        w={w - 0.038}
+        h={0.03}
+        d={0.78}
+        color={snow ? "#d5def2" : "#453959"}
+      />
       <Brick
         x={-w * 0.15}
         y={h + 0.23}
@@ -86,9 +97,9 @@ function Apartments({
         x={-w * 0.15}
         y={h + 0.37}
         w={w * 0.52}
-        h={0.025}
+        h={snow ? 0.05 : 0.025}
         d={0.41}
-        color={trim}
+        color={ledge}
       />
       <Brick
         x={w * 0.31}
@@ -112,40 +123,20 @@ function Apartments({
 
 function Traffic({
   active,
-  night,
+  phase,
   slope,
   reduced,
-  fx,
 }: {
   active: boolean;
-  night: boolean;
+  phase: Phase;
   slope: number;
   reduced: MediaQueryList;
-  fx: StudioSound;
 }) {
   const invalidate = useThree((s) => s.invalidate);
   const cars = useRef<Group>(null);
   const jet = useRef<Group>(null);
   const ferry = useRef<Group>(null);
-  const rain = useRef<MeshBasicMaterial>(null);
   const elapsed = useRef(0);
-  const drizzle = useMap(
-    useMemo(() => {
-      const map = art(1000, 530, (c) => {
-        c.fillStyle = "#10173959";
-        c.fillRect(0, 0, 1000, 530);
-        for (let i = 0; i < 820; i++) {
-          const x = (i * 523) % 1000,
-            y = (i * 137 + i * i * 31) % 530;
-          c.fillStyle = i % 2 ? "#a4c9ff70" : "#e4bfff61";
-          c.fillRect(x, y, 1, 4);
-          c.fillRect(x - 1, y + 4, 1, 4);
-        }
-      });
-      map.wrapS = map.wrapT = RepeatWrapping;
-      return map;
-    }, []),
-  );
   useEffect(() => {
     let timer: number | undefined;
     function start() {
@@ -177,16 +168,6 @@ function Traffic({
       ferry.current.position.x = 12 - ((t * 0.38 + 11.2) % 24);
       ferry.current.position.y = 3.68 - 3.3 * slope + 0.03 * Math.sin(t * 1.8);
     }
-    if (rain.current) {
-      const shower =
-        active && !reduced.matches
-          ? Math.max(0, Math.sin((t - 13) * 0.145))
-          : 0;
-      rain.current.opacity = shower;
-      rain.current.visible = shower > 0;
-      fx.rain(shower);
-      drizzle.offset.set(-t * 0.04, t * 0.53);
-    }
   });
   const colors = [
     "#b34258",
@@ -206,7 +187,9 @@ function Traffic({
           w={34}
           h={0.033}
           d={0.66}
-          color={night ? "#5c5486" : "#9d6883"}
+          color={
+            { night: "#5c5486", day: "#8a94a6" }[phase as string] ?? "#9d6883"
+          }
         />
         <Brick y={0.13} z={0.3} w={34} h={0.018} d={0.025} color="#fdbca1" />
         <Brick y={-0.01} z={0.38} w={34} h={0.028} d={0.02} color="#cc805e" />
@@ -239,7 +222,7 @@ function Traffic({
               w={0.14}
               h={0.048}
               d={0.06}
-              color="#ffe6a4"
+              color={phase === "day" ? "#aeb6c4" : "#ffe6a4"}
             />
           </group>
         ))}
@@ -326,15 +309,6 @@ function Traffic({
         />
         <Brick x={-1.06} w={1.44} h={0.017} d={0.01} color="#e2a1ae" />
       </group>
-      <mesh position={[0, 6.65, -0.18]}>
-        <planeGeometry args={[34, 14]} />
-        <meshBasicMaterial
-          ref={rain}
-          map={drizzle}
-          transparent
-          depthWrite={false}
-        />
-      </mesh>
     </>
   );
 }
@@ -352,17 +326,21 @@ const blocks = [
 ];
 
 export function City({
-  night,
+  sky,
   active,
   fx,
 }: {
-  night: boolean;
+  sky: Sky;
   active: boolean;
   fx: StudioSound;
 }) {
   const slope = Math.tan(windowFramePitch);
-  const panorama = useMap(useMemo(() => harbor(night), [night]));
-  const suspension = useMap(useMemo(() => bridge(night), [night]));
+  const { phase, weather } = sky;
+  const cloudy = overcast(weather);
+  const panorama = useMap(
+    useMemo(() => harbor(phase, cloudy), [phase, cloudy]),
+  );
+  const suspension = useMap(useMemo(() => bridge(phase), [phase]));
   const reduced = useMemo(
     () => matchMedia("(prefers-reduced-motion: reduce)"),
     [],
@@ -374,19 +352,22 @@ export function City({
         <meshBasicMaterial map={panorama} />
       </mesh>
       {blocks.map(([x, h, w]) => (
-        <Apartments key={x} x={x} h={h} w={w} night={night} slope={slope} />
+        <Apartments
+          key={x}
+          x={x}
+          h={h}
+          w={w}
+          phase={phase}
+          snow={weather?.kind === "snow"}
+          slope={slope}
+        />
       ))}
       <mesh position={[0, 3.5 - 1.12 * slope, -1.12]}>
         <planeGeometry args={[28, 7]} />
         <meshBasicMaterial map={suspension} alphaTest={0.16} />
       </mesh>
-      <Traffic
-        active={active}
-        night={night}
-        slope={slope}
-        reduced={reduced}
-        fx={fx}
-      />
+      <Traffic active={active} phase={phase} slope={slope} reduced={reduced} />
+      <WindowWeather sky={sky} active={active} reduced={reduced} fx={fx} />
     </group>
   );
 }

@@ -53,11 +53,7 @@ function Window({ studio, layout }: { studio: StudioState; layout: Layout }) {
   const wall = "#303451";
   return (
     <>
-      <City
-        night={studio.night}
-        active={studio.view === "window"}
-        fx={studio.fx}
-      />
+      <City sky={studio.sky} active={studio.view === "window"} fx={studio.fx} />
       <mesh name="window" position={[mid, (sill + top) / 2, back - 0.05]}>
         <planeGeometry args={[end - left, top - sill]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />

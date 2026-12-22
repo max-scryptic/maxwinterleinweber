@@ -514,8 +514,56 @@ export function rigScan(source: Mesh, scan: Version) {
   const toScan = fromScan.clone().invert();
   const local = (q: Quaternion) =>
     rotation.copy(toScan).multiply(q).multiply(fromScan);
+  // The palm of his right hand at rest, measured from the elbow.
+  const [ex, ey, ez] = fit[0].elbow;
+  const forearm = new Vector3(-0.15 - ex, 0.47 - ey, 0.045 - ez);
+  const upperArm = new Vector3(...fit[0].elbow).sub(
+    new Vector3(...fit[0].shoulder),
+  );
   return {
-    pose(frame: ReturnType<typeof gait>, attention?: Attention) {
+    // Bring that hand to a point given as fractions of standing height, with
+    // the elbow hanging down and out. Blends from the pose already set.
+    reach(target: [number, number, number], amount: number) {
+      const away = new Vector3(...target).sub(new Vector3(...fit[0].shoulder));
+      const a = upperArm.length(),
+        b = forearm.length();
+      const distance = MathUtils.clamp(
+        away.length(),
+        Math.abs(a - b) + 0.001,
+        a + b - 0.001,
+      );
+      away.setLength(distance);
+      const along = (distance ** 2 + a * a - b * b) / (2 * distance);
+      const direction = away.clone().normalize();
+      const elbow = direction.clone().multiplyScalar(along);
+      elbow.addScaledVector(
+        new Vector3(-0.55, -1, -0.1).projectOnPlane(direction).normalize(),
+        Math.sqrt(Math.max(0, a * a - along * along)),
+      );
+      const upper = new Quaternion().setFromUnitVectors(
+        upperArm.clone().normalize(),
+        elbow.clone().normalize(),
+      );
+      const lower = new Quaternion().setFromUnitVectors(
+        forearm.clone().normalize(),
+        away.sub(elbow).applyQuaternion(upper.clone().invert()).normalize(),
+      );
+      legs[0].arm.quaternion.slerp(local(upper), amount);
+      legs[0].elbow.quaternion.slerp(local(lower), amount);
+    },
+    hand(out: Vector3) {
+      const joint = legs[0].elbow;
+      joint.updateWorldMatrix(true, false);
+      return out
+        .copy(forearm)
+        .multiplyScalar(height)
+        .applyAxisAngle(up, -yaw)
+        .applyMatrix4(joint.matrixWorld);
+    },
+    pose(
+      frame: ReturnType<typeof gait>,
+      attention?: Pick<Attention, "yaw" | "pitch" | "shift" | "breath">,
+    ) {
       head.quaternion
         .setFromAxisAngle(up, attention?.yaw ?? 0)
         .multiply(rotation.setFromAxisAngle(axis, attention?.pitch ?? 0));
