@@ -2,10 +2,13 @@ import { useRef, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
   AdditiveBlending,
+  BackSide,
+  SpotLight,
   Color,
   DirectionalLight,
   HemisphereLight,
   MathUtils,
+  Matrix4,
   Mesh,
   Group,
   MeshBasicMaterial,
@@ -23,16 +26,21 @@ const violet = new Color("#8462ff"),
   mint = new Color("#3dffe5");
 const down = new Vector3(0, -1, 0);
 const beams = [
-  [-13, -16, 16, pink],
-  [-10, 1, 18, blue],
+  [-13, -11, 23, pink],
+  [-10, -4, 17, blue],
   [14, 6, 19, violet],
   [17, 23, 15, mint],
 ] as const;
 
-// Fade the light towards the edges of the shaft and its pool on the floor.
+// Only the haze is drawn as geometry. Draw its rear face so people and
+// objects in the beam can obscure it. The spotlight lights the surfaces.
+const beamAngle = 0.15;
 const vertexShader = `varying vec2 vUv;
 varying float facing;
+uniform mat4 shadowProjection;
+varying vec4 lightSpace;
 void main(){
+  lightSpace=shadowProjection*modelMatrix*vec4(position,1.);
   vUv=uv;
   facing=normalize(normalMatrix*normal).z;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
@@ -41,13 +49,20 @@ const fragmentShader = `varying vec2 vUv;
 varying float facing;
 uniform vec3 tint;
 uniform float level;
-uniform bool pool;
+uniform sampler2D shadowDepth;
+varying vec4 lightSpace;
 void main(){
- float r=length(vUv*2.-1.);
- float edge=smoothstep(0.05,1.,facing);
- float strength=pool ? pow(max(0.,1.-r*r),3.)
-    : edge*edge*pow(.22+.78*vUv.y,1.8)*smoothstep(0.,.24,vUv.y);
- gl_FragColor=vec4(tint,level*strength);
+ float edge=smoothstep(0.05,1.,-facing);
+ float strength=edge*edge*pow(.22+.78*vUv.y,1.8)*smoothstep(0.,.24,vUv.y);
+ // Sample across the cone so an actor, chair or lid can block the haze
+ // beyond it as well as the direct light on the floor.
+ vec3 projected=lightSpace.xyz/lightSpace.w;
+ float lit=0.;
+ for(int i=0;i<5;i++){
+   vec2 uv=mix(vec2(.5),projected.xy,(float(i)+.5)*.2);
+   lit+=.2*step(projected.z-.0001,texture2D(shadowDepth,uv).r);
+ }
+ gl_FragColor=vec4(tint,level*strength*lit);
  #include <colorspace_fragment>
 }`;
 function Beam({
@@ -62,25 +77,27 @@ function Beam({
   bass: React.RefObject<number>;
 }) {
   const shaft = useRef<Mesh<BufferGeometry, ShaderMaterial>>(null),
-    pool = useRef<Mesh<BufferGeometry, ShaderMaterial>>(null);
+    light = useRef<SpotLight>(null);
+  const bounce = useRef<PointLight>(null);
   const head = useRef<Group>(null);
   const lens = useRef<MeshBasicMaterial>(null);
   const [x, tx, tz, color] = beams[index];
   const origin = useMemo(() => new Vector3(x, 15.25, back + 1.15), [x]);
   const direction = useMemo(() => new Vector3(), []);
   const uniforms = useMemo(
-    () => ({ level: { value: 0 }, tint: { value: color } }),
+    () => ({
+      level: { value: 0 },
+      tint: { value: color },
+      shadowProjection: { value: new Matrix4() },
+      shadowDepth: { value: null },
+    }),
     [color],
-  );
-  const materials = useMemo(
-    () =>
-      [false, true].map((isPool) => ({ ...uniforms, pool: { value: isPool } })),
-    [uniforms],
   );
   useFrame(({ camera, size }) => {
     const beam = shaft.current,
-      spot = pool.current;
+      spot = light.current;
     if (!beam || !spot) return;
+    spot.visible = amount.current > 0;
     // Keep the hardware legible as the camera moves into a close-up.
     const wide =
       1 -
@@ -89,33 +106,42 @@ function Beam({
         0.052,
         0.12,
       );
-    beam.visible = spot.visible = amount.current * wide > 0;
+    beam.visible = spot.visible && wide > 0;
     if (lens.current)
       lens.current.color
         .copy(color)
         .multiplyScalar(0.018 + amount.current * 1.6);
     const phase = clock.current + index * 2.3;
-    spot.position.set(
-      tx + Math.sin(phase) * 5.3,
-      floor + 0.055,
-      tz + 3.7 * Math.cos(phase * 0.83),
+    spot.target.position.set(
+      tx + Math.sin(phase) * 7.2,
+      floor,
+      tz + 5.8 * Math.cos(phase * 0.83),
     );
-    direction.subVectors(spot.position, origin);
-    beam.scale.y = direction.length();
-    beam.position.lerpVectors(origin, spot.position, 0.5);
+    // The target lives outside the scene graph. Update it before Three
+    // computes the cone and its shadow camera for this frame.
+    spot.target.updateMatrixWorld();
+    direction.subVectors(spot.target.position, origin);
+    const length = direction.length();
+    const radius = length * Math.tan(beamAngle);
+    beam.scale.set(radius, length, radius);
+    beam.position.lerpVectors(origin, spot.target.position, 0.5);
     beam.quaternion.setFromUnitVectors(down, direction.normalize());
     head.current?.quaternion.copy(beam.quaternion);
     const level = wide * amount.current * (0.27 + 0.16 * bass.current);
     beam.material.uniforms.level.value = level;
-    spot.material.uniforms.level.value = level;
+    // Compensate for inverse-square falloff at the floor. Closer surfaces
+    // such as shoulders and the piano lid catch brighter highlights.
+    const power = amount.current * (4.8 + 2.3 * bass.current);
+    spot.intensity = length * length * power;
+    // A dim virtual source below the boards approximates diffuse bounce
+    // onto faces, clothing and furniture without another shadow pass.
+    if (bounce.current) {
+      bounce.current.visible = spot.visible;
+      bounce.current.position.copy(spot.target.position);
+      bounce.current.position.y -= 3;
+      bounce.current.intensity = power * 21;
+    }
   });
-  const props = {
-    transparent: true,
-    depthWrite: false,
-    blending: AdditiveBlending,
-    vertexShader,
-    fragmentShader,
-  };
   return (
     <>
       <mesh position={[x, origin.y, back + 0.55]}>
@@ -132,13 +158,40 @@ function Beam({
           <meshBasicMaterial ref={lens} toneMapped={false} />
         </mesh>
       </group>
-      <mesh ref={shaft}>
-        <cylinderGeometry args={[0.16, 3.85, 1, 32, 1, true]} />
-        <shaderMaterial {...props} uniforms={materials[0]} />
-      </mesh>
-      <mesh ref={pool} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[9, 11]} />
-        <shaderMaterial {...props} uniforms={materials[1]} />
+      <spotLight
+        ref={light}
+        color={color}
+        position={origin}
+        angle={beamAngle}
+        penumbra={0.68}
+        distance={52}
+        castShadow
+        shadow-mapSize={[256, 256]}
+        shadow-camera-near={1}
+        shadow-bias={-0.00008}
+        shadow-normalBias={0.032}
+      />
+      <pointLight ref={bounce} color={color} distance={24} />
+      <mesh
+        ref={shaft}
+        onBeforeRender={(_renderer, _scene, _camera, _geometry, material) => {
+          // Shadow maps are allocated and updated after useFrame.
+          const shadow = light.current?.shadow;
+          if (!(material instanceof ShaderMaterial) || !shadow?.map) return;
+          material.uniforms.shadowProjection.value.copy(shadow.matrix);
+          material.uniforms.shadowDepth.value = shadow.map.depthTexture;
+        }}
+      >
+        <cylinderGeometry args={[0.042, 1, 1, 32, 1, true]} />
+        <shaderMaterial
+          transparent
+          depthWrite={false}
+          side={BackSide}
+          blending={AdditiveBlending}
+          vertexShader={vertexShader}
+          fragmentShader={fragmentShader}
+          uniforms={uniforms}
+        />
       </mesh>
     </>
   );
@@ -203,9 +256,9 @@ export function ClubLights({
     }
     tint(hemi.current, palette.sky, violet, night ? 1 : 1.46, 0.52);
     tint(key.current, palette.sun, blue, night ? 1.2 : 2.48, 0.62);
-    tint(fill.current, palette.tv, mint, 56, 180 * pulse);
-    tint(left.current, palette.desk, pink, 124, 320 * pulse);
-    tint(right.current, palette.piano, violet, 96, 420 * pulse);
+    tint(fill.current, palette.tv, blue, 56, 40 * pulse);
+    tint(left.current, palette.desk, pink, 124, 186 * pulse);
+    tint(right.current, palette.piano, violet, 96, 230 * pulse);
     if (right.current)
       right.current.position.z = 1 + k * (5 + 4 * Math.sin(clock.current));
     if (left.current)

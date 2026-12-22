@@ -4,7 +4,8 @@ import {
   ArrowUpRight,
   Lightbulb,
 } from "lucide-react";
-import { useEffectEvent, useEffect, useRef, useState } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { ignoreShortcut, type WalkEntry } from "./walk-shortcut";
 import { stops, type Stop, type Walker } from "./walking";
 import styles from "./console.module.css";
 
@@ -41,11 +42,13 @@ const keys = [
 ];
 
 export function WalkControls({
+  entryRef,
   walker,
   activate,
   exit,
   lit,
 }: {
+  entryRef: WalkEntry;
   walker: Walker;
   activate: (stop: Stop) => void;
   exit: () => void;
@@ -55,34 +58,41 @@ export function WalkControls({
   const knob = useRef<HTMLSpanElement>(null);
   const stick = useRef<HTMLDivElement>(null);
   const [moved, setMoved] = useState(false);
+  const startRef = useRef<WalkEntry["current"]>(null);
   const onAction = useEffectEvent(activate);
   const onExit = useEffectEvent(exit);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const pad = stick.current!;
-    const held = new Set<string>();
+    const initial = (startRef.current ??= entryRef.current);
+    entryRef.current = null;
+    const held = new Set(initial?.held);
+    let firstKey = initial?.tap;
     let touch: number | undefined;
-    function move(x: number, y: number) {
-      walker.move(x, y);
+    function move(x: number, y: number, tap = false) {
+      walker.move(x, y, tap);
       if (x || y) setMoved(true);
       if (knob.current)
-        knob.current.style.transform =
-          "translate(" + x * 28 + "px," + y * 28 + "px)";
+        knob.current.style.transform = tap
+          ? ""
+          : "translate(" + x * 28 + "px," + y * 28 + "px)";
     }
     function release() {
+      firstKey = undefined;
       held.clear();
       touch = undefined;
       move(0, 0);
     }
+    function steer(tap?: string) {
+      const down = (a: string, b: string) =>
+        Number(a === tap || held.has(a) || held.has(b));
+      move(
+        down("d", "arrowright") - down("a", "arrowleft"),
+        down("s", "arrowdown") - down("w", "arrowup"),
+        !!tap,
+      );
+    }
     function key(e: KeyboardEvent) {
-      if (
-        e.type === "keydown" &&
-        (e.altKey ||
-          e.ctrlKey ||
-          e.metaKey ||
-          e.defaultPrevented ||
-          document.querySelector("dialog[open]"))
-      )
-        return;
+      if (e.type === "keydown" && ignoreShortcut(e)) return;
       const k = e.key.toLowerCase();
       if (e.type === "keydown" && !e.repeat) {
         if (k === "escape") onExit();
@@ -92,17 +102,19 @@ export function WalkControls({
         }
       }
       if (!keys.includes(k)) return;
+      if (e.type === "keyup" && !held.has(k)) return;
       e.preventDefault();
+      if (e.repeat) return;
       if (e.type === "keydown") held.add(k);
       else held.delete(k);
-      const down = (a: string, b: string) => Number(held.has(a) || held.has(b));
-      move(
-        down("d", "arrowright") - down("a", "arrowleft"),
-        down("s", "arrowdown") - down("w", "arrowup"),
-      );
+      // A quick press in Mouse mode can end before the first scene frame.
+      const tap = k === firstKey && !held.size && !walker.phase;
+      firstKey = undefined;
+      steer(tap ? k : undefined);
     }
     function drag(e: PointerEvent) {
       if (e.type === "pointerdown" && touch === undefined) {
+        release();
         touch = e.pointerId;
         pad.setPointerCapture(touch);
       }
@@ -117,6 +129,7 @@ export function WalkControls({
       if (e.pointerId === touch) release();
     }
     const unsubscribe = walker.onStopChange(setStop);
+    if (initial) steer(held.size ? undefined : initial.tap);
     window.addEventListener("keydown", key);
     window.addEventListener("keyup", key);
     window.addEventListener("blur", release);
@@ -135,7 +148,7 @@ export function WalkControls({
       pad.removeEventListener("lostpointercapture", end);
       release();
     };
-  }, [walker]);
+  }, [walker, entryRef]);
   return (
     <>
       <div

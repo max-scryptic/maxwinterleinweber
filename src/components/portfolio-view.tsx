@@ -1,9 +1,10 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Component, useState, type ReactNode } from "react";
+import { Component, useRef, useState, type ReactNode } from "react";
 import type { Track } from "@/lib/music";
 import type { Day } from "@/lib/github";
+import { useWalkShortcut, type WalkEntry } from "./console/walk-shortcut";
 import { PixelWipe, StudioLoader } from "./studio-transition";
 import { DisplayControls, ViewContext } from "./view-mode";
 import styles from "./console/console.module.css";
@@ -20,6 +21,7 @@ type PortfolioProps = {
 };
 
 export type StudioProps = PortfolioProps & {
+  walkEntry: WalkEntry;
   ready: boolean;
   onReady: () => void;
 };
@@ -70,15 +72,27 @@ export function PortfolioView({
     : phase === "unavailable"
       ? "unavailable"
       : "static";
+  const walkEntry: WalkEntry = useRef(null);
+  useWalkShortcut(
+    walkEntry,
+    phase === "static" || phase === "enter" || phase === "loading",
+    () => {
+      if (phase === "static") choose(true);
+    },
+  );
   function choose(model: boolean) {
     if (model === studio) return;
+    if (!model) walkEntry.current = null;
     // The loader already covers the screen if the visitor cancels mid-load.
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!model && reduced) return setPhase("static");
     if (phase === "loading") return setPhase("return");
     if (model) {
       const gl = document.createElement("canvas").getContext("webgl2");
-      if (!gl) return setPhase("unavailable");
+      if (!gl) {
+        walkEntry.current = null;
+        return setPhase("unavailable");
+      }
       gl.getExtension("WEBGL_lose_context")?.loseContext();
     }
     setPhase(model ? (reduced ? "loading" : "enter") : "exit");
@@ -94,6 +108,7 @@ export function PortfolioView({
           <StudioBoundary>
             <Console
               {...props}
+              walkEntry={walkEntry}
               ready={phase !== "loading"}
               onReady={() =>
                 setPhase((current) =>

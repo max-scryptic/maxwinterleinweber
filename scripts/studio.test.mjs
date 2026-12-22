@@ -584,6 +584,28 @@ test("walking reaches every station, slides along furniture and stops on release
   assert.deepEqual(seen, new Set(Object.keys(stops)));
 });
 
+test("a WASD tap released during loading takes one short step and can be interrupted", () => {
+  for (const [dx, dy] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ]) {
+    const w = new Walker(walkSpace);
+    // Use open floor so none of the four steps slides along furniture.
+    w.x = 0;
+    w.z = 22;
+    const { x, z } = w;
+    w.move(dx, dy, true);
+    for (let i = 0; i < 60; i++) w.step(i === 0 ? 1 : 1 / 60);
+    assert.ok(Math.abs(Math.hypot(w.x - x, w.z - z) - 1.6) < 1e-6);
+    assert.equal(w.step(1 / 60), false);
+    w.move(dx, dy, true);
+    w.move(0, 0);
+    assert.equal(w.step(1 / 60), false);
+  }
+});
+
 test("walking speed is independent of direction and a long frame cannot skip furniture", () => {
   for (const [dx, dy] of [
     [0, 1],

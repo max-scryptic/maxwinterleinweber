@@ -473,7 +473,11 @@ export class Walker {
       this.changed = undefined;
     };
   }
-  move(x: number, y: number) {
+  // A key tapped during the loader has already been released. Count its
+  // short step in simulation time so a slow first frame can't swallow it.
+  private tapTime = 0;
+  move(x: number, y: number, tap = false) {
+    this.tapTime = tap ? 0.16 : 0;
     this.horizontal = x;
     this.vertical = y;
     this.wake?.();
@@ -540,6 +544,11 @@ export class Walker {
     }
     if (this.destination) return this.arrive(dt, instant);
     if (this.sitting) return false;
+    const tapping = this.tapTime > 0;
+    if (tapping) {
+      dt = Math.min(dt, this.tapTime, 0.075);
+      this.tapTime -= dt;
+    }
     // Convert screen directions to the camera's ground axes.
     const speed =
       (10 * Math.min(dt, 0.075)) /
@@ -578,8 +587,9 @@ export class Walker {
       const stop = this.nearby();
       if (stop !== this.nearby(x, z)) this.changed?.(stop);
     }
+    if (tapping && !this.tapTime) this.horizontal = this.vertical = 0;
     this.advance(dist, dt);
-    return dist > 0 || this.stride > 0;
+    return this.tapTime > 0 || dist > 0 || this.stride > 0;
   }
 }
 const azimuth = 0.28;
