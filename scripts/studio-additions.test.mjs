@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { clips, cues } from "../src/components/console/sound-clips.ts";
 import { StudioSound } from "../src/components/console/studio-sound.ts";
 import {
   searchFor,
@@ -131,6 +133,7 @@ function fakeContext(state = "running") {
   });
   const node = (kind) => () => ({
     gain: param(),
+    playbackRate: param(),
     Q: param(),
     frequency: param(),
     connect: (next) => next,
@@ -145,7 +148,6 @@ function fakeContext(state = "running") {
     destination: {},
     createGain: node("gain"),
     createBiquadFilter: node("filter"),
-    createOscillator: node("tone"),
     createBufferSource: node("buffer"),
     createBuffer: (_, length) => ({
       getChannelData: () => new Float32Array(length),
@@ -153,45 +155,68 @@ function fakeContext(state = "running") {
   };
 }
 
-test("the room is silent with either FX or Sound off", () => {
+// Serve the recordings from public, and wait for all of them to load.
+async function withSounds(action) {
+  const { fetch } = globalThis;
+  globalThis.fetch = async (url) => {
+    const data = await readFile(new URL("../public" + url, import.meta.url));
+    return new Response(data);
+  };
   globalThis.window = { setTimeout: () => 0, clearTimeout() {} };
+  globalThis.OfflineAudioContext = class {
+    decodeAudioData = async (data) => ({ data });
+  };
   try {
+    await action(async (fx, ctx) => {
+      fx.use(ctx);
+      await fx.preload();
+    });
+  } finally {
+    globalThis.fetch = fetch;
+    delete globalThis.window;
+    delete globalThis.OfflineAudioContext;
+  }
+}
+
+test("every recording in use is in public/sounds, and none are spare", async () => {
+  const files = await readdir(new URL("../public/sounds", import.meta.url));
+  assert.deepEqual(
+    files.filter((file) => file.endsWith(".mp3")).sort(),
+    clips.map((clip) => clip + ".mp3").sort(),
+  );
+});
+
+test("a missing recording is silent and leaves the others playing", async () => {
+  await withSounds(async (open) => {
+    const { fetch } = globalThis;
+    globalThis.fetch = async (url) =>
+      url.includes("/tap.") ? new Response(null, { status: 404 }) : fetch(url);
+    const fx = new StudioSound(),
+      ctx = fakeContext();
+    await open(fx, ctx);
+    ctx.started.length = 0;
+    fx.play("tap");
+    assert.equal(ctx.started.length, 0);
+    fx.play("switch");
+    assert.equal(ctx.started.length, 1);
+  });
+});
+
+test("the room is silent with either FX or Sound off", async () => {
+  await withSounds(async (open) => {
     const fx = new StudioSound();
     fx.play("tap");
     const ctx = fakeContext();
-    fx.use(ctx);
+    await open(fx, ctx);
     const count = (action) => {
       ctx.started.length = 0;
       action();
       return ctx.started.length;
     };
-    const cues = [
-      "tap",
-      "switch",
-      "paper",
-      "hologram",
-      "lamp-on",
-      "lamp-off",
-      "tv-on",
-      "tv-off",
-      "tv-tune",
-      "cartridge-in",
-      "cartridge-out",
-      "disc-in",
-      "disc-seat",
-      "disc-out",
-      "disc-down",
-      "mug-up",
-      "mug-down",
-      "sip",
-      "thunder",
-      "step-wood",
-      "step-rug",
-      "step-cushion",
-    ];
-    for (const cue of cues) assert.ok(count(() => fx.play(cue)) > 0, cue);
+    for (const cue of Object.keys(cues))
+      assert.ok(count(() => fx.play(cue)) > 0, cue);
     fx.setAudible({ effects: false });
-    for (const cue of cues)
+    for (const cue of Object.keys(cues))
       assert.equal(
         count(() => fx.play(cue)),
         0,
@@ -201,19 +226,19 @@ test("the room is silent with either FX or Sound off", () => {
       count(() => fx.play("tap")),
       0,
     );
-  } finally {
-    delete globalThis.window;
-  }
+  });
 });
 
-test("footsteps wait for the browser to allow sound", () => {
-  const fx = new StudioSound();
-  const ctx = fakeContext("suspended");
-  fx.use(ctx);
-  ctx.started.length = 0;
-  fx.step("wood");
-  assert.equal(ctx.started.length, 0);
-  ctx.state = "running";
-  fx.step("wood");
-  assert.ok(ctx.started.length > 0);
+test("footsteps wait for the browser to allow sound", async () => {
+  await withSounds(async (open) => {
+    const fx = new StudioSound();
+    const ctx = fakeContext("suspended");
+    await open(fx, ctx);
+    ctx.started.length = 0;
+    fx.step("wood");
+    assert.equal(ctx.started.length, 0);
+    ctx.state = "running";
+    fx.step("wood");
+    assert.ok(ctx.started.length > 0);
+  });
 });
