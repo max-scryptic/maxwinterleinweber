@@ -19,7 +19,7 @@ function placeOf(headers: Headers): Place | null {
     : { latitude, longitude };
 }
 
-async function weatherAt({ latitude, longitude }: Place) {
+async function forecast({ latitude, longitude }: Place) {
   try {
     const reply = await fetch(
       "https://api.open-meteo.com/v1/forecast?current=weather_code" +
@@ -29,9 +29,17 @@ async function weatherAt({ latitude, longitude }: Place) {
     if (!reply.ok) return null;
     return weatherFrom((await reply.json())?.current?.weather_code);
   } catch {
-    // The window still follows the sun without a forecast.
     return null;
   }
+}
+
+// The service turns some requests away when it is busy, so ask twice. The
+// window still follows the sun without an answer.
+async function weatherAt(place: Place) {
+  const weather = await forecast(place);
+  if (weather) return weather;
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  return forecast(place);
 }
 
 export async function GET(request: Request) {
@@ -41,7 +49,11 @@ export async function GET(request: Request) {
     weather: place && (await weatherAt(place)),
   };
   // The answer depends on who is asking, so only their browser may keep it.
+  // Never keep a missing forecast, so the next request can find one.
+  const missing = place && !conditions.weather;
   return Response.json(conditions, {
-    headers: { "Cache-Control": "private, max-age=600" },
+    headers: {
+      "Cache-Control": missing ? "no-store" : "private, max-age=600",
+    },
   });
 }

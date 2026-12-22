@@ -23,9 +23,17 @@ export function useSky(): Sky {
       checked = performance.now();
       try {
         const reply = await fetch("/api/weather", { signal: request.signal });
-        if (reply.ok) setConditions(await reply.json());
+        if (!reply.ok) throw new Error("No forecast");
+        const next: Conditions = await reply.json();
+        // Keep the last known weather if there is no news, and ask again in a
+        // minute. The clock carries on without it.
+        setConditions((last) => ({
+          place: next.place ?? last.place,
+          weather: next.weather ?? last.weather,
+        }));
+        if (next.place && !next.weather) checked = -Infinity;
       } catch {
-        // Keep the last known weather. The clock carries on without it.
+        checked = -Infinity;
       }
     }
     void update();
