@@ -3,7 +3,6 @@
 import {
   ArrowUpRight,
   Eject,
-  Maximize,
   Pause,
   Play,
   SlidersHorizontal,
@@ -12,7 +11,8 @@ import {
 } from "lucide-react";
 import { ControlMode, WalkControls } from "./walk-controls";
 import { Walker, type Stop } from "./walking";
-import { Spectrum } from "./spectrum";
+import { MixControls } from "./mix-controls";
+import { Spectrum, flatMix } from "./spectrum";
 import { Keyboard } from "./keyboard";
 import Scene from "./scene";
 import { modelView } from "./model-layout";
@@ -77,12 +77,6 @@ function Screen({
 }) {
   const project = projects[index];
   const frame = useRef<HTMLIFrameElement>(null);
-  const glass = useRef<HTMLDivElement>(null);
-  const fullscreen = useRef(false);
-  const [canExpand, setCanExpand] = useState(
-    () =>
-      document.fullscreenEnabled && window.matchMedia("(hover: hover)").matches,
-  );
   const dialog = useRef<HTMLDialogElement>(null);
   const [loaded, setLoaded] = useState(false);
   // A cross-origin page owns its keyboard events. Cooperating sites can
@@ -97,22 +91,8 @@ function Screen({
       )
         eject();
     }
-    // Native fullscreen can be dismissed even while a remote page has
-    // focus. Ignore any fullscreen sessions started by the website itself.
-    function resize() {
-      if (document.fullscreenElement === glass.current)
-        fullscreen.current = true;
-      else if (!document.fullscreenElement && fullscreen.current) {
-        fullscreen.current = false;
-        eject();
-      }
-    }
-    document.addEventListener("fullscreenchange", resize);
     window.addEventListener("message", receive);
-    return () => {
-      document.removeEventListener("fullscreenchange", resize);
-      window.removeEventListener("message", receive);
-    };
+    return () => window.removeEventListener("message", receive);
   }, [docked, dissolving, eject, project.url]);
   useLayoutEffect(() => {
     if (!docked) return;
@@ -145,8 +125,39 @@ function Screen({
       }}
       className={styles.monitor}
       aria-label={project.name + " monitor"}
+      onPointerMove={(event) => {
+        // Pointer events inside a remote frame stay in that document. Track
+        // the local bezel instead, including fast crossings of the glass.
+        const screen = frame.current;
+        if (!screen || event.pointerType !== "mouse") return;
+        const rect = screen.getBoundingClientRect();
+        const style = screen.parentElement!.style;
+        style.setProperty("--cursor-x", event.clientX - rect.left - 2 + "px");
+        style.setProperty("--cursor-y", event.clientY - rect.top - 2 + "px");
+      }}
     >
-      <div ref={glass} className={styles.glass}>
+      <nav aria-label="Monitor controls">
+        <strong>{project.name}</strong>
+        {!loaded && (
+          <Spinner
+            aria-label="Loading website"
+            className="size-4 shrink-0 motion-reduce:animate-none"
+          />
+        )}
+        <a href={project.url} target="_blank" rel="noopener noreferrer">
+          Open site <ArrowUpRight size={16} />
+        </a>
+        <button
+          autoFocus
+          aria-label="Eject"
+          aria-keyshortcuts="Escape"
+          onClick={eject}
+          className={styles.eject}
+        >
+          <Eject size={15} /> Eject
+        </button>
+      </nav>
+      <div className={styles.glass}>
         <iframe
           ref={frame}
           title={project.name}
@@ -163,41 +174,6 @@ function Screen({
           }}
         />
       </div>
-      <nav aria-label="Monitor controls">
-        <strong>{project.name}</strong>
-        {!loaded && (
-          <Spinner
-            aria-label="Loading website"
-            className="size-4 shrink-0 motion-reduce:animate-none"
-          />
-        )}
-        <a href={project.url} target="_blank" rel="noopener noreferrer">
-          Open site <ArrowUpRight size={16} />
-        </a>
-        {canExpand && loaded && (
-          <button
-            type="button"
-            aria-label="Full screen"
-            title="Full screen (Esc to eject)"
-            onClick={() => {
-              void glass.current
-                ?.requestFullscreen()
-                .catch(() => setCanExpand(false));
-            }}
-          >
-            <Maximize size={15} />
-          </button>
-        )}
-        <button
-          autoFocus
-          aria-label="Eject"
-          aria-keyshortcuts="Escape"
-          onClick={eject}
-          className={styles.eject}
-        >
-          <kbd>Esc</kbd> <Eject size={14} /> Eject
-        </button>
-      </nav>
     </dialog>
   );
 }
@@ -243,6 +219,8 @@ export function Console({
   const loadingDisc = track !== null && track !== readyTrack;
   const [failed, setFailed] = useState(false);
   const player = useRef<HTMLAudioElement>(null);
+  const [mix, setMix] = useState(flatMix);
+  const [rave, setRave] = useState(false);
   const [spectrum] = useState(() => new Spectrum());
   const rack = useRef<HTMLButtonElement>(null);
 
@@ -654,6 +632,8 @@ export function Console({
                   floorLight,
                   playing,
                   spectrum,
+                  mix,
+                  rave,
                   note,
                   highlight: glow,
                   track,
@@ -747,6 +727,19 @@ export function Console({
             })}
           </section>
         )}
+        {view === "mixer" && arrived === view && (
+          <MixControls
+            layout={layout}
+            mix={mix}
+            change={(value) => {
+              spectrum.setMix(value);
+              setMix(value);
+            }}
+            rave={rave}
+            toggle={() => setRave((on) => !on)}
+            highlight={setGlow}
+          />
+        )}
         {view === "player" && arrived === view && (
           <section aria-label="CD player" className={styles.gear}>
             {transports.map(({ id, x, label }) => {
@@ -804,7 +797,11 @@ export function Console({
           ref={player}
           muted={!sound}
           onPlaying={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
+          onPause={() => {
+            spectrum.clearEcho();
+            setPlaying(false);
+          }}
+          onEmptied={() => spectrum.clearEcho()}
           onEnded={() => music(1)}
         />
         {ready &&
@@ -860,6 +857,18 @@ export function Console({
                 aria-pressed={light}
                 onClick={() => setLight(!light)}
                 style={target(layout, layout.lamp, 1.7, 1.92)}
+              />
+              <button
+                data-object="mixer"
+                aria-label="Audio mixer"
+                style={target(
+                  layout,
+                  layout.mixer,
+                  2.85 * layout.mixerScale,
+                  1.65 * layout.mixerScale,
+                  -0.06,
+                )}
+                onClick={() => go("mixer")}
               />
               {tracks.map((song, i) =>
                 track === i ? null : (

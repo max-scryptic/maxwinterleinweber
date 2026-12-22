@@ -71,7 +71,7 @@ export function Navigation({
       ? "about"
       : isScore(view)
         ? "piano"
-        : view === "player"
+        : view === "player" || view === "mixer"
           ? "desk"
           : view;
   return (
@@ -219,6 +219,7 @@ export function Hotspots({
       />
     );
   }
+  const mixer = place(layout.mixer, 2.15, 1.4);
   const tv = place(television.at, 6.1, 4.2, -0.09);
   return (
     <div className={styles.hotspots}>
@@ -231,6 +232,14 @@ export function Hotspots({
           onClick={() => go(id)}
         />
       ))}
+      {mixer.left > 0 && mixer.left < layout.width && (
+        <button
+          aria-label="Audio mixer"
+          {...glow("mixer")}
+          style={mixer}
+          onClick={() => go("mixer")}
+        />
+      )}
       <ScoreTarget pose={pose} layout={layout} go={go} highlight={highlight} />
       {tv.left + tv.width / 2 > 12 && (
         <button

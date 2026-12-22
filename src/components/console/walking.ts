@@ -108,6 +108,7 @@ export class Walker {
       start,
       tv,
       tvYaw,
+      tvSeat,
       lens,
       lamp,
       grandAt,
@@ -138,13 +139,14 @@ export class Walker {
     };
     this.videos = {
       stop: "videos",
-      at: [tvX + metre * Math.sin(tvYaw), tvZ + metre * Math.cos(tvYaw)],
+      at: [tvSeat[0], tvSeat[2]],
       yaw: tvYaw + Math.PI,
       duration: 2.65,
     };
     this.destinations = {
       desk: deskStop,
       player: deskStop,
+      mixer: deskStop,
       window: { stop: "window", at: [-11.45, 1.2], yaw: Math.PI },
       videos: this.videos,
       piano: this.piano,
@@ -271,6 +273,25 @@ export class Walker {
   benchOffset = 0;
   get crossLegged() {
     return this.seat === this.videos ? this.seated : 0;
+  }
+  // The floor cushion is soft enough to walk over. Ease up its rounded
+  // edge and compress it under the feet, then further under the hips.
+  private get onCushion() {
+    const [x, z] = this.videos.at;
+    return ease(
+      (3.2 - Math.max(Math.abs(this.x - x), Math.abs(this.z - z))) / 1.85,
+    );
+  }
+  get cushionPressure() {
+    return (
+      this.onCushion * (0.52 + 0.48 * ease((this.crossLegged - 0.31) / 0.53))
+    );
+  }
+  get cushionHeight() {
+    return 0.98 - 0.51 * this.cushionPressure;
+  }
+  get cushionLift() {
+    return this.onCushion * this.cushionHeight;
   }
   get playingPiano() {
     return this.seat === this.piano ? ease((this.settle - 2.46) / 0.76) : 0;
@@ -460,7 +481,11 @@ export class Walker {
 
   follow(l: Layout): Shot {
     return {
-      focus: [this.x, this.floor + 6.45 - this.crossLegged * 2.3, this.z - 2.3],
+      focus: [
+        this.x,
+        this.floor + this.cushionLift + 6.45 - this.crossLegged * 2.3,
+        this.z - 2.3,
+      ],
       azimuth: azimuth + 0.54 * this.crossLegged - 0.23 * this.playingPiano,
       pitch: 0.53,
       unit: Math.min(l.width / 19, l.height / 25),

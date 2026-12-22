@@ -14,6 +14,11 @@ export type TvState =
 
 // Use one front-panel coordinate system for the casing, screen and controls.
 export const television = { at: [-18.4, 0.7, 10.55] as Point, yaw: -0.13 };
+export const tvSeat: Point = [
+  television.at[0] + metre * Math.sin(television.yaw),
+  floor,
+  television.at[2] + metre * Math.cos(television.yaw),
+];
 export const tvGlass = { width: 5.6, height: 3.15, y: 0.34 };
 export const tvKeyY = -1.8;
 export const tvKeyHeight = 0.44;
@@ -50,6 +55,7 @@ export type View =
   | "activity"
   | "desk"
   | "player"
+  | "mixer"
   | "videos"
   | "piano"
   | "score"
@@ -71,7 +77,7 @@ export function isScan(view: View): view is ScanView {
 
 export function backView(view: View, watching: boolean): View {
   if (watching) return "videos";
-  if (view === "player") return "desk";
+  if (view === "player" || view === "mixer") return "desk";
   if (isScan(view)) return "badge";
   if (view === "score") return "piano";
   if (isScore(view)) return "score";
@@ -96,6 +102,7 @@ export const walkSpace = {
   start: maxAt,
   tv: television.at,
   tvYaw: television.yaw,
+  tvSeat,
   grandAt,
   grandYaw,
   metre,
@@ -268,6 +275,16 @@ export function shot(view: View, l: Layout, pan = 0, angle = 0): Shot {
         dx: pan,
         dy: 0,
       };
+    case "mixer":
+      return {
+        focus: [l.mixer[0], l.mixer[1] + 0.15 * l.mixerScale, l.mixer[2]],
+        // Look under the shelf, square to the faders.
+        azimuth: -l.mixerYaw,
+        pitch: 0.83,
+        unit: Math.min(w / 3.18, space / 2.38) / l.mixerScale,
+        dx: 0,
+        dy: h < 540 ? 0 : -14,
+      };
     case "player":
       return {
         focus: [
@@ -362,12 +379,17 @@ export function shot(view: View, l: Layout, pan = 0, angle = 0): Shot {
       const frame = calendarFrame(l);
       const center = (frame.header + (frame.compact ? 0.38 : 0.04)) / 2;
       return {
-        focus: [modelAt[0], floor + center / Math.cos(projectionPitch), modelAt[2]],
+        focus: [
+          modelAt[0],
+          floor + center / Math.cos(projectionPitch),
+          modelAt[2],
+        ],
         azimuth: 0,
         pitch: projectionPitch,
         unit: Math.min(
-          w / (Math.hypot(frame.width,frame.depth) + 0.55),
-          Math.max(130, h - top - bottom) / (frame.header + (frame.compact ? 2.18 : 1.84)),
+          w / (Math.hypot(frame.width, frame.depth) + 0.55),
+          Math.max(130, h - top - bottom) /
+            (frame.header + (frame.compact ? 2.18 : 1.84)),
         ),
         dx: 0,
         dy: (top - bottom) / 2,

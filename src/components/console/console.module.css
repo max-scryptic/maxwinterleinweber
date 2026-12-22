@@ -100,6 +100,16 @@ body:has(.frame) {
 .targets button:focus-visible {
   outline: none;
 }
+.eject {
+  border-radius: 100px;
+  background: var(--ink);
+  color: white;
+  font-weight: 550;
+  padding: 0 22px;
+}
+.eject:hover {
+  background: #c73a0e;
+}
 .monitor {
   margin: 0;
   width: 100dvw;
@@ -114,12 +124,7 @@ body:has(.frame) {
   z-index: 50;
   background: transparent;
   flex-direction: column;
-  padding: max(5px, env(safe-area-inset-top))
-    max(6px, env(safe-area-inset-right)) env(safe-area-inset-bottom)
-    max(6px, env(safe-area-inset-left));
-  cursor:
-    url("/monitor-cursor.svg") 2 2,
-    auto;
+  padding: 0 1.5vw 1.5vw;
 }
 .monitor[open] {
   display: flex;
@@ -131,7 +136,7 @@ body:has(.frame) {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(177deg, #35323c, #191820);
+  background: linear-gradient(177deg, #f1ebdd, #beb6a6);
 }
 .monitor[data-loading] .glass {
   visibility: hidden;
@@ -176,48 +181,22 @@ body:has(.frame) {
   background: transparent;
 }
 .monitor nav {
-  gap: 14px;
+  background: #f1ebdd;
+  border-radius: 0 0 12px 12px;
+  gap: 24px;
+  min-height: 68px;
   padding: 0 12px;
-  background: #191820;
-  color: #ddd8cb;
-  font:
-    12px ui-monospace,
-    monospace;
-  min-height: 40px;
+  font-size: 14px;
 }
 .monitor strong {
   margin-right: auto;
-  font-weight: 500;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 20px;
+  letter-spacing: -0.045em;
 }
-.monitor nav::before {
-  content: "";
-  background: #7affe0;
-  box-shadow: 0 0 7px #53ffc6;
-  width: 9px;
-  height: 5px;
-  flex-shrink: 0;
-}
-.monitor button,
-.monitor a {
-  white-space: nowrap;
-  cursor: inherit;
-  min-height: 40px;
-  padding: 0 6px;
-}
-.monitor button:hover {
-  color: var(--accent);
-}
-.monitor kbd {
-  color: #fff1da;
-  border: 1px solid #77737d;
-  box-shadow: 0 1px #77737d;
-  border-radius: 4px;
-  padding: 1px 5px;
+.monitor .eject {
+  height: 38px;
+  font-size: 14px;
+  margin: 0;
 }
 .glass {
   position: relative;
@@ -225,15 +204,11 @@ body:has(.frame) {
   min-height: 0;
   overflow: hidden;
   background: #19171a;
-  border: 3px solid #0f0e16;
-  border-radius: 14px;
+  border: 7px solid #292729;
+  border-radius: 22px;
   box-shadow:
     0 -3px 3px #443f38,
     0 3px 3px #fff7;
-}
-.glass:fullscreen {
-  border: 0;
-  border-radius: 0;
 }
 /* The glass is above the site, below the monitor controls.
    Keep the CRT texture out of hit testing and leave text at native resolution. */
@@ -266,6 +241,30 @@ body:has(.frame) {
   height: 100%;
   background: white;
 }
+/* The website owns input while the mouse is over it. Park its pointer just
+   inside the glass when the visitor moves out to the physical controls. */
+@media (hover: hover) and (pointer: fine) {
+  .glass,
+  .glass iframe {
+    cursor:
+      url("/monitor-cursor.svg") 2 2,
+      auto;
+  }
+  .glass::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    width: 32px;
+    height: 32px;
+    background: url("/monitor-cursor.svg") no-repeat;
+    left: clamp(6px, var(--cursor-x, 50%), 100% - 38px);
+    top: clamp(6px, var(--cursor-y, 6px), 100% - 38px);
+    z-index: 1;
+  }
+  .glass:hover::before {
+    display: none;
+  }
+}
 @media (max-width: 760px) {
   .header {
     padding: 0 12px;
@@ -276,17 +275,25 @@ body:has(.frame) {
     padding: 6px;
   }
   .monitor nav {
-    gap: 7px;
+    gap: 14px;
+    min-height: 56px;
+    font-size: 12px;
     padding: 0 4px;
-    font-size: 11px;
   }
-  .monitor .eject,
-  .monitor a {
-    min-height: 44px;
-    gap: 4px;
+  .monitor strong {
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  .monitor kbd {
-    display: none;
+  .monitor a,
+  .eject {
+    gap: 3px;
+    white-space: nowrap;
+  }
+  .monitor .eject {
+    font-size: 12px;
+    padding: 0 11px;
   }
   .glass {
     border-width: 4px;

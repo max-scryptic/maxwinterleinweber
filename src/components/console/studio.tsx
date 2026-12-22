@@ -1,22 +1,15 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import type { Spectrum } from "./spectrum";
+import { MixPanel, showLevels } from "./mix-panel";
+import type { Spectrum, Mix } from "./spectrum";
 import type { Walker } from "./walking";
 import type { Cell, ModelView } from "./model-layout";
-import {
-  CatmullRomCurve3,
-  Color,
-  Group,
-  InstancedMesh,
-  Matrix4,
-  Vector3,
-} from "three";
+import { CatmullRomCurve3, Group, InstancedMesh, Vector3 } from "three";
 import type { VersionId } from "@/lib/figure";
 import type { TvState, View } from "./views";
 import type { Track } from "@/lib/music";
 import { Block } from "./shapes";
 import {
-  mixerSize,
   pianoKeys,
   speakerSize,
   speakerYaw,
@@ -58,6 +51,8 @@ export type StudioState = {
   floorLight: boolean;
   playing: boolean;
   spectrum: Spectrum;
+  mix: Mix;
+  rave: boolean;
   failed: boolean;
   note: number | null;
 };
@@ -129,59 +124,6 @@ function Piano({ note }: { note: number | null }) {
         <boxGeometry args={[0.74, 0.03, 0.25]} />
         <meshBasicMaterial color="#76d3dc" />
       </mesh>
-    </>
-  );
-}
-const lights = ["#41ffbe", "#57ff98", "#d3ff67", "#ffac39", "#ff4d31"].map(
-  (c) => new Color(c),
-);
-const unlit = new Color("#182236");
-
-function Mixer({ meters }: { meters: React.RefObject<InstancedMesh | null> }) {
-  return (
-    <>
-      <Block at={[0, -0.05, 0]} size={mixerSize} color="#373951" />
-      <instancedMesh
-        ref={meters}
-        args={[undefined, undefined, 30]}
-        onUpdate={(mesh: InstancedMesh) => {
-          const mat = new Matrix4();
-          for (let i = 0; i < 30; i++) {
-            mesh.setMatrixAt(
-              i,
-              mat.makeTranslation(
-                -1.12 + Math.floor(i / 5) * 0.441,
-                0.178,
-                0.09 - (i % 5) * 0.177,
-              ),
-            );
-            mesh.setColorAt(i, unlit);
-          }
-          mesh.instanceMatrix.needsUpdate = true;
-        }}
-      >
-        <boxGeometry args={[0.32, 0.04, 0.135]} />
-        <meshBasicMaterial toneMapped={false} />
-      </instancedMesh>
-      {Array.from({ length: 6 }, (_, i) => (
-        <group key={i} position={[-1.12 + i * 0.441, 0.17, 0]}>
-          <Block
-            at={[0, 0, 0.59]}
-            size={[0.091, 0.031, 0.66]}
-            color="#101325"
-            radius={0}
-          />
-          <Block
-            at={[0, 0.045, 0.34 + ((i * 3) % 5) * 0.12]}
-            size={[0.31, 0.125, 0.19]}
-            color="#e2dbcb"
-          />
-          <mesh position={[0, 0.083, -0.872]}>
-            <cylinderGeometry args={[0.124, 0.124, 0.19, 8]} />
-            <meshStandardMaterial color={i % 3 ? "#161933" : "#e55338"} />
-          </mesh>
-        </group>
-      ))}
     </>
   );
 }
@@ -298,13 +240,7 @@ export function AudioGear({
       studio.playing && !reduced.matches,
     );
     const leds = meters.current;
-    if (leds?.instanceColor) {
-      for (let i = 0; i < 30; i++) {
-        const level = levels[Math.floor(i / 5)];
-        leds.setColorAt(i, level * 5 > (i % 5) + 0.35 ? lights[i % 5] : unlit);
-      }
-      leds.instanceColor.needsUpdate = true;
-    }
+    if (leds) showLevels(leds, levels);
     cones.current.forEach((cone, i) => {
       if (!cone) return;
       const power = i
@@ -322,8 +258,13 @@ export function AudioGear({
       <group position={l.speaker} rotation={[0, speakerYaw, 0]}>
         <Speaker playing={studio.playing} cones={cones} />
       </group>
-      <group position={l.mixer} rotation={[0, -0.38, 0]} scale={l.mixerScale}>
-        <Mixer meters={meters} />
+      <group
+        name="mixer"
+        position={l.mixer}
+        rotation={[0, l.mixerYaw, 0]}
+        scale={l.mixerScale}
+      >
+        <MixPanel meters={meters} mix={studio.mix} rave={studio.rave} />
       </group>
       <group
         position={l.keyboard}

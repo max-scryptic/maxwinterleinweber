@@ -37,7 +37,7 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 ## Studio monitor
 
-Each cartridge loads its project in an iframe. The studio owns the bezel and controls. The embedded page owns the pointer and keyboard events while it has focus. The monitor's full-screen button uses the browser's full-screen API, and leaving that mode ejects the cartridge. Touch users can use the eject button on the bezel.
+Each cartridge loads its project in an iframe. The studio owns the bezel and controls. The embedded page owns the pointer and keyboard events while it has focus. The pixel pointer stays inside the glass when the mouse moves onto the bezel. The original Open site and Eject buttons remain available above the screen.
 
 To opt a cartridge site into the pixel cursor and Escape handling inside its page, load this script on that site before the window load event.
 
