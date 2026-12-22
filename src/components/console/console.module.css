@@ -172,7 +172,6 @@ body:has(.frame) {
 @media (prefers-reduced-motion: no-preference) {
   .monitor[open] {
     animation: fadeIn 380ms ease-in-out;
-    animation-play-state: var(--reveal, running);
   }
   .monitor[open][data-loaded="true"] iframe {
     transition: opacity 520ms 120ms ease-in-out;
@@ -185,10 +184,16 @@ body:has(.frame) {
     animation: runLight 1200ms linear infinite;
     animation-delay: calc(var(--phase, 0ms) + var(--i) * 75ms);
   }
-  /* An immediate eject must not keep brightening the website as it fades. */
-  .monitor[inert] {
-    --reveal: paused;
+  /* On eject the glass stays dark, with the loading bar out. */
+  .monitor[inert] .loader {
+    transition: none;
   }
+}
+.monitor[inert] .loader {
+  visibility: visible;
+}
+.monitor[inert] .loader i {
+  visibility: hidden;
 }
 @keyframes fadeIn {
   from {
