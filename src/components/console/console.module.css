@@ -254,11 +254,11 @@ body:has(.frame) {
   height: 100%;
   background: white;
 }
-/* One pointer for the whole monitor. The website owns the cursor over its own
-   page, so each cartridge site turns on the same one (see the README). */
+/* The pixel pointer belongs to the screen. The frame and the controls keep the
+   normal one. This covers the wait for a website, which then owns the cursor
+   over its own page and turns on the same one (see the README). */
 @media (hover: hover) and (pointer: fine) {
-  .monitor,
-  .monitor * {
+  .glass iframe {
     cursor:
       url("/monitor-cursor.svg") 2 2,
       auto;

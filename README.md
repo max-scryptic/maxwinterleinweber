@@ -37,11 +37,11 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 ## Studio monitor
 
-Each cartridge loads its project in an iframe. The studio owns the bezel and controls. The embedded page owns the pointer and keyboard events while it has focus, so the pixel cursor over the bezel can't reach the page by itself. The original Open site and Eject buttons remain available above the screen.
+Each cartridge loads its project in an iframe. The studio owns the bezel and controls. The embedded page owns the pointer and keyboard events while it has focus, so the studio can't change the cursor there by itself. The pixel cursor shows only over the screen, and the bezel and controls keep the normal one. The original Open site and Eject buttons remain available above the screen.
 
 The iframe starts loading on the click, before the camera moves, and the monitor shows the page as it arrives rather than waiting for its last image or script.
 
-Each cartridge site carries a small script in its `<head>` that turns on the same cursor inside its page: `studio-monitor.tsx` in the five Next.js sites and `website/studio-monitor.js` in Get Out Of Bed. A new cartridge site can copy one of those, or load the hosted version, which also forwards Escape to eject.
+Each cartridge site carries a small script in its `<head>` that turns on the pixel cursor inside its page: `studio-monitor.tsx` in the five Next.js sites and `website/studio-monitor.js` in Get Out Of Bed. A new cartridge site can copy one of those, or load the hosted version, which also forwards Escape to eject.
 
 ```html
 <script src="https://maxwinterleinweber.com/studio-monitor.js"></script>
