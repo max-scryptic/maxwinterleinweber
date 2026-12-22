@@ -21,7 +21,16 @@ import {
   Vector2,
   Vector3,
 } from "three";
-import { isScore, isScan, maxAt, shot, between, type View } from "./views";
+import {
+  isScore,
+  isScan,
+  floor,
+  maxAt,
+  shot,
+  between,
+  type View,
+} from "./views";
+import type { Walker } from "./walking";
 import { monitorFragment, screensaver } from "./display";
 import { standbyGlass } from "./tv-art";
 import { sticker, projects } from "./projects";
@@ -333,6 +342,25 @@ function fade(group: Group | null, opacity: number, desk = 0, coverage = 1) {
   });
 }
 
+// Where he is heading after a click on the floor.
+function WalkMarker({ walker }: { walker: Walker }) {
+  const ring = useRef<Mesh>(null);
+  useFrame(({ clock }) => {
+    if (!ring.current) return;
+    const to = walker.heading;
+    ring.current.visible = !!to;
+    if (!to) return;
+    ring.current.position.set(to[0], floor + 0.07, to[1]);
+    ring.current.scale.setScalar(1 + 0.12 * Math.sin(clock.elapsedTime * 7));
+  });
+  return (
+    <mesh ref={ring} visible={false} rotation={[-Math.PI / 2, 0, 0]}>
+      <ringGeometry args={[0.72, 1.02, 24]} />
+      <meshBasicMaterial color="#ffe5bd" transparent opacity={0.85} />
+    </mesh>
+  );
+}
+
 function Hardware({
   layout,
   studio,
@@ -361,6 +389,7 @@ function Hardware({
     startTurn: 0,
     startDesk: 0,
     desk: 0,
+    ghost: 0,
     view: studio.view,
     start: initial,
     duration: 0.85,
@@ -380,6 +409,8 @@ function Hardware({
   }, [layout, hover, studio, wake]);
 
   // Meter refresh only matters in views where the desk is visible.
+  // Rain and snow need a smoother beat than the breathing and the lamps do.
+  const falling = !!studio.sky.weather?.strength;
   const interval =
     studio.performing ||
     studio.rave ||
@@ -391,7 +422,9 @@ function Hardware({
         : studio.view === "activity"
           ? 80
           : ["room", "piano", "savings"].includes(studio.view)
-            ? 125
+            ? falling && studio.view === "room"
+              ? 80
+              : 125
             : 0;
   useEffect(() => {
     let timer: number | undefined;
@@ -507,6 +540,8 @@ function Hardware({
     }
     const ease = smooth(trip.time, 0, 1);
     const desk = lerp(trip.startDesk, Number(atDesk), ease);
+    // He is a ghost in front of the desk. Let him show while he drinks.
+    const ghost = desk * (1 - (walker ? 0.35 : 1) * studio.sip.pose.arm);
     // Clear the seated silhouette before the orbit starts at 0.4, then
     // restore it only after the lens has cleared the chair on eject.
     const hide = walker ? smooth(t, 0.14, 0.37) : zoom;
@@ -537,11 +572,12 @@ function Hardware({
       );
       if (
         visibility !== trip.visibility ||
-        desk !== trip.desk ||
+        ghost !== trip.ghost ||
         t !== prev ||
         coverage !== trip.coverage
       ) {
-        fade(actor.current, visibility * (1 - hide), desk, coverage);
+        fade(actor.current, visibility * (1 - hide), ghost, coverage);
+        trip.ghost = ghost;
         trip.coverage = coverage;
         trip.visibility = visibility;
       }
@@ -587,6 +623,7 @@ function Hardware({
     <group>
       <ClubLights studio={studio} reduced={reduced} />
       <Cushion walker={walker} />
+      {walker && <WalkMarker walker={walker} />}
       <Television
         mode={studio.tvMode}
         index={studio.channel}

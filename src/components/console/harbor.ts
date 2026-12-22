@@ -1,4 +1,118 @@
 import { art } from "./shapes";
+import type { Phase } from "./sky";
+
+type Paint = {
+  sky: string[];
+  // The same sky under a full layer of cloud.
+  cover: string[];
+  stars: boolean;
+  sun: { y: number; radius: number; disc: string; glow: [string, string] };
+  // Lit edge and body of each cloud.
+  cloud: [string, string];
+  hills: string[];
+  water: [string, string, string];
+  glint: [string, string];
+  trail: string;
+  shore: string[];
+  shade: string;
+  windows: [string, string];
+  tower: [string, string];
+  panes: [string, string];
+  quay: string;
+  steel: [string, string];
+};
+
+// Lights and shadows shared by every hour except full daylight.
+const evening = {
+  stars: true,
+  glint: ["#ffdc9a99", "#f8b0c947"],
+  shade: "#13133666",
+  windows: ["#ffce94bb", "#fcb5bd6b"],
+  panes: ["#ffce8ede", "#7698ac60"],
+  quay: "#1c1c39",
+} satisfies Partial<Paint>;
+
+const paints: Record<Phase, Paint> = {
+  night: {
+    ...evening,
+    sky: ["#060c28", "#171a48", "#353070", "#794f90", "#e48393"],
+    cover: ["#090d22", "#161b38", "#292c4c", "#474363"],
+    sun: {
+      y: 287,
+      radius: 27,
+      disc: "#def3ff",
+      glow: ["#a6e1ffc7", "#838de454"],
+    },
+    cloud: ["#bb8bce25", "#29245755"],
+    hills: ["#614a83", "#3f386c", "#262753"],
+    water: ["#625283", "#373562", "#181c40"],
+    trail: "#b2d7ff52",
+    shore: ["#41386b", "#282752", "#171b40"],
+    tower: ["#131732", "#6982b4"],
+    steel: ["#191932", "#916ea2"],
+  },
+  sunset: {
+    ...evening,
+    sky: ["#141b44", "#34396a", "#795484", "#dd7782", "#ffb16c", "#ffdb92"],
+    cover: ["#252a4a", "#484667", "#77617d", "#a97f89"],
+    sun: {
+      y: 322,
+      radius: 43,
+      disc: "#fff6c3",
+      glow: ["#fff493", "#ff995483"],
+    },
+    cloud: ["#ffca9863", "#874e7a46"],
+    hills: ["#cd7782", "#955d80", "#654e7b"],
+    water: ["#d47985", "#373562", "#181c40"],
+    trail: "#ffe9997c",
+    shore: ["#83577a", "#50436c", "#303056"],
+    tower: ["#292648", "#dc8d73"],
+    steel: ["#191932", "#c87b70"],
+  },
+  sunrise: {
+    ...evening,
+    stars: false,
+    sky: ["#3f5591", "#7583b8", "#b7a0c6", "#f0b2b4", "#ffd6a8", "#fff1c8"],
+    cover: ["#59617f", "#7e809c", "#a598aa", "#c9b0b0"],
+    sun: {
+      y: 356,
+      radius: 37,
+      disc: "#fffbe2",
+      glow: ["#fffad0", "#ffd0a080"],
+    },
+    cloud: ["#fff0dc85", "#c48fae55"],
+    hills: ["#cfa3b4", "#a488ad", "#7d77a2"],
+    water: ["#e8b3ae", "#8180ac", "#3d4877"],
+    glint: ["#fff2c4aa", "#ffd9d64d"],
+    trail: "#fff3c08c",
+    shore: ["#a98aa8", "#7c7499", "#545783"],
+    tower: ["#4a4c78", "#f0b39a"],
+    steel: ["#2a2d50", "#d98f80"],
+  },
+  day: {
+    stars: false,
+    sky: ["#2f74c4", "#4c93d8", "#7ab8e8", "#b0dbf0", "#e4f2ee"],
+    cover: ["#7f8ea2", "#97a5b5", "#b1bcc6", "#ccd2d5"],
+    sun: {
+      y: 205,
+      radius: 30,
+      disc: "#fffdeb",
+      glow: ["#fff8d0d0", "#ffffff38"],
+    },
+    cloud: ["#ffffffb8", "#d3e4f28c"],
+    hills: ["#8fb0c8", "#7196b4", "#5b829f"],
+    water: ["#66a6c9", "#3f7dab", "#275680"],
+    glint: ["#ffffffb0", "#d5efff57"],
+    trail: "#ffffff70",
+    shore: ["#93abc4", "#7189a8", "#586f90"],
+    shade: "#1f386050",
+    windows: ["#e2f2ffbb", "#a5c6dd80"],
+    tower: ["#48617f", "#dcecf7"],
+    panes: ["#e6f5ffc8", "#9cc4de80"],
+    quay: "#3b4f6b",
+    steel: ["#34496b", "#cf7762"],
+  },
+};
 
 function randomSource(seed: number) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -6,18 +120,17 @@ function randomSource(seed: number) {
 
 // The far shore is painted in strips of colour behind the nearer 3D street.
 // 36 texels to a room unit. Elevations 18 to -6 cover the oblique desk view.
-export function harbor(night: boolean) {
+export function harbor(phase: Phase, cloudy: boolean) {
+  const paint = paints[phase];
   const w = 1728,
     h = 864,
     horizon = 443;
   return art(w, h, (c) => {
     const r = randomSource(741);
     const sun = w / 2 - 42,
-      cy = night ? 287 : 322;
+      cy = paint.sun.y;
     const sky = c.createLinearGradient(0, 110, 0, horizon);
-    const colors = night
-      ? ["#060c28", "#171a48", "#353070", "#794f90", "#e48393"]
-      : ["#141b44", "#34396a", "#795484", "#dd7782", "#ffb16c", "#ffdb92"];
+    const colors = cloudy ? paint.cover : paint.sky;
     colors.forEach((color, i) =>
       sky.addColorStop(i / (colors.length - 1), color),
     );
@@ -26,6 +139,7 @@ export function harbor(night: boolean) {
     for (let i = 0; i < 1100; i++) {
       const x = Math.floor(r() * w),
         y = Math.floor(r() * 346);
+      if (cloudy || !paint.stars) continue;
       c.fillStyle = i % 6 ? "#ffe9cd88" : "#fff9e5";
       c.fillRect(x, y, 1, 1);
       if (i % 42 === 0) {
@@ -33,17 +147,21 @@ export function harbor(night: boolean) {
         c.fillRect(x, y - 2, 1, 5);
       }
     }
-    const radius = night ? 27 : 43;
+    const { radius, disc } = paint.sun;
+    // Behind a full layer of cloud only a pale patch is left of the sun.
+    if (cloudy) c.globalAlpha = 0.24;
     const glow = c.createRadialGradient(sun, cy, 1, sun, cy, 210);
-    glow.addColorStop(0, night ? "#a6e1ffc7" : "#fff493");
-    glow.addColorStop(0.46, night ? "#838de454" : "#ff995483");
-    glow.addColorStop(1, "#ff976000");
+    glow.addColorStop(0, paint.sun.glow[0]);
+    glow.addColorStop(0.46, paint.sun.glow[1]);
+    glow.addColorStop(1, paint.stars ? "#ff976000" : "#ffffff00");
     c.fillStyle = glow;
     c.fillRect(sun - 210, cy - 210, 420, 420);
-    for (let y = -radius; y <= radius; y++) {
+    c.globalAlpha = 1;
+    for (let y = -radius; y <= radius && !cloudy; y++) {
       const dx = Math.round(Math.sqrt(radius ** 2 - y * y));
-      c.fillStyle = night ? "#def3ff" : y > 26 ? "#ffdc87" : "#fff6c3";
-      if (night || y < 12 || y % 7 !== 0)
+      const low = phase === "sunset";
+      c.fillStyle = low && y > 26 ? "#ffdc87" : disc;
+      if (!low || y < 12 || y % 7 !== 0)
         c.fillRect(sun - dx, cy + y, dx * 2, 1);
     }
     // Small overlapping pixel clusters with warm lower edges.
@@ -56,18 +174,14 @@ export function harbor(night: boolean) {
         const dx = x + Math.floor(r() * width * 0.7),
           dy = y - Math.floor(r() * 12);
         const size = Math.floor(r() * width * 0.42) + 10;
-        c.fillStyle = night ? "#bb8bce25" : "#ffca9863";
+        c.fillStyle = cloudy ? paint.cover[3] + "70" : paint.cloud[0];
         c.fillRect(dx, dy, size, 2);
-        c.fillStyle = night ? "#29245755" : "#874e7a46";
+        c.fillStyle = cloudy ? paint.cover[1] + "80" : paint.cloud[1];
         c.fillRect(dx, dy - 4, size - 6, 4);
       }
     }
     for (let i = 0; i < 3; i++) {
-      c.fillStyle = (
-        night
-          ? ["#614a83", "#3f386c", "#262753"]
-          : ["#cd7782", "#955d80", "#654e7b"]
-      )[i];
+      c.fillStyle = paint.hills[i];
       for (let x = 0; x < w; x += 3) {
         const rise =
           Math.sin(x * 0.026 + i * 2) * 14 +
@@ -78,19 +192,20 @@ export function harbor(night: boolean) {
       }
     }
     const water = c.createLinearGradient(0, horizon, 0, horizon + 150);
-    water.addColorStop(0, night ? "#625283" : "#d47985");
-    water.addColorStop(0.55, "#373562");
-    water.addColorStop(1, "#181c40");
+    water.addColorStop(0, paint.water[0]);
+    water.addColorStop(0.55, paint.water[1]);
+    water.addColorStop(1, paint.water[2]);
     c.fillStyle = water;
     c.fillRect(0, horizon, w, h - horizon);
     for (let i = 0; i < 3600; i++) {
       const x = Math.floor(r() * w),
         y = horizon + Math.floor(r() * 148);
-      c.fillStyle = Math.abs(x - sun) < r() * 92 ? "#ffdc9a99" : "#f8b0c947";
+      const near = r() * 92;
+      c.fillStyle = paint.glint[Number(cloudy || !(Math.abs(x - sun) < near))];
       c.fillRect(x, y, Math.floor(r() * 15) + 1, 1);
     }
     for (let layer = 0; layer < 3; layer++) {
-      for (let x = 0; x < w;) {
+      for (let x = 0; x < w; ) {
         const size = 10 + Math.floor(r() * 24);
         const top =
           horizon -
@@ -99,11 +214,7 @@ export function harbor(night: boolean) {
               (1 - layer * 0.195) *
               Math.min(1, 0.32 + Math.abs(x - sun) / 185),
           );
-        c.fillStyle = (
-          night
-            ? ["#41386b", "#282752", "#171b40"]
-            : ["#83577a", "#50436c", "#303056"]
-        )[layer];
+        c.fillStyle = paint.shore[layer];
         c.fillRect(x, top, size, horizon - top);
         c.fillRect(x + 2, top - 4, size - 5, 5);
         if (r() > 0.56) {
@@ -112,7 +223,7 @@ export function harbor(night: boolean) {
           c.fillStyle = "#ff777c";
           c.fillRect(x + 6, top - 24, 1, 2);
         }
-        c.fillStyle = "#13133666";
+        c.fillStyle = paint.shade;
         c.fillRect(x, top, Math.floor(size * 0.26), horizon - top);
         c.fillStyle = "#ffc79375";
         c.fillRect(x, top, size, 1);
@@ -120,7 +231,7 @@ export function harbor(night: boolean) {
           for (let y = top + 4; y < horizon; y += 5) {
             const v = r();
             if (v < 0.52) continue;
-            c.fillStyle = v > 0.84 ? "#ffce94bb" : "#fcb5bd6b";
+            c.fillStyle = paint.windows[Number(v <= 0.84)];
             c.fillRect(x + j, y, 2, 2);
           }
         x += size + Math.floor(r() * 4);
@@ -130,8 +241,10 @@ export function harbor(night: boolean) {
     for (let i = 0; i < 195; i++) {
       const depth = Math.floor(r() * 114);
       const x = sun + Math.floor((r() - 0.5) * (42 + depth) * r());
-      c.fillStyle = night ? "#b2d7ff52" : "#ffe9997c";
-      c.fillRect(x, horizon + depth, 2 + Math.floor(r() * 9), 1);
+      const width = 2 + Math.floor(r() * 9);
+      if (cloudy) continue;
+      c.fillStyle = paint.trail;
+      c.fillRect(x, horizon + depth, width, 1);
     }
     // Stepped skyscrapers, a radio mast and their broken reflections.
     for (const [offset, height, width] of [
@@ -143,19 +256,19 @@ export function harbor(night: boolean) {
     ]) {
       const x = w / 2 + offset;
       const y = horizon - height;
-      c.fillStyle = night ? "#131732" : "#292648";
+      c.fillStyle = paint.tower[0];
       c.fillRect(x, y, width, height);
       c.fillRect(x + 4, y - 9, width - 8, 10);
       c.fillRect(x + 8, y - 16, width - 16, 9);
       c.fillRect(x + Math.floor(width / 2), y - 36, 2, 22);
       c.fillStyle = "#ff7068";
       c.fillRect(x + Math.floor(width / 2), y - 38, 2, 2);
-      c.fillStyle = night ? "#6982b4" : "#dc8d73";
+      c.fillStyle = paint.tower[1];
       c.fillRect(x, y, 2, height);
       c.fillRect(x + 3, y - 9, 2, 10);
       for (let j = 4; j < width - 2; j += 4)
         for (let i = y + 4; i < horizon; i += 5) {
-          c.fillStyle = r() > 0.62 ? "#ffce8ede" : "#7698ac60";
+          c.fillStyle = paint.panes[Number(r() <= 0.62)];
           c.fillRect(x + j, i, 2, 2);
         }
     }
@@ -174,7 +287,7 @@ export function harbor(night: boolean) {
     c.fillRect(mast - 8, horizon - 91, 17, 2);
     c.fillStyle = "#ff525e";
     c.fillRect(mast - 1, horizon - 150, 3, 4);
-    c.fillStyle = "#1c1c39";
+    c.fillStyle = paint.quay;
     c.fillRect(0, horizon - 4, w, 5);
     for (let i = 0; i < 420; i++) {
       const x = Math.floor(r() * w);
@@ -191,13 +304,18 @@ export function harbor(night: boolean) {
       }
       c.globalAlpha = 1;
     }
+    // Low cloud takes the colour out of the hills and the water.
+    if (cloudy) {
+      c.globalAlpha = 0.52;
+      c.fillStyle = paint.cover[2];
+      c.fillRect(0, 0, w, h);
+    }
   });
 }
 
-export function bridge(night: boolean) {
+export function bridge(phase: Phase) {
   return art(1400, 350, (c) => {
-    const steel = "#191932",
-      edge = night ? "#916ea2" : "#c87b70";
+    const [steel, edge] = paints[phase].steel;
     const deck = 229;
     for (let x = 0; x < 1400; x++) {
       const t = Math.abs(x - 700) / 223;
@@ -209,7 +327,7 @@ export function bridge(night: boolean) {
       c.fillRect(x, y, 1, 3);
       if (x % 14 === 0) c.fillRect(x, y, 1.5, deck - y);
       if (x % 7 === 0) {
-        c.fillStyle = "#ffd292";
+        c.fillStyle = phase === "day" ? "#e6eef4" : "#ffd292";
         c.fillRect(x, y - 1, 2.5, 2.5);
       }
     }
@@ -231,12 +349,21 @@ export function bridge(night: boolean) {
 
 // Vary the masonry, window grid, blinds and lighting from one address to
 // the next. Each address keeps its lights as the camera moves.
-export function facade(seed: number, rows: number, night: boolean) {
+export function facade(seed: number, rows: number, phase: Phase) {
+  const day = phase === "day";
   return art(48, rows * 11 + 8, (c) => {
     const random = randomSource(seed);
     const style = seed % 5;
-    const wall = ["#3e3457", "#313557", "#442e4b", "#22395b", "#303051"][style];
-    const dark = ["#1a1b39", "#141931", "#291c38", "#13233e", "#201c36"][style];
+    const wall = (
+      day
+        ? ["#9a8498", "#7b90b0", "#ab8a88", "#749bb0", "#8a8ca3"]
+        : ["#3e3457", "#313557", "#442e4b", "#22395b", "#303051"]
+    )[style];
+    const dark = (
+      day
+        ? ["#665d7b", "#546a8b", "#785c69", "#50728a", "#5e6078"]
+        : ["#1a1b39", "#141931", "#291c38", "#13233e", "#201c36"]
+    )[style];
     const stripe = ["#ff8a72", "#7dcfdb", "#fab465", "#72edd1", "#f9849f"][
       style
     ];
@@ -252,8 +379,10 @@ export function facade(seed: number, rows: number, night: boolean) {
       for (let i = 0; i < cols; i++) {
         const x = 5 + i * stride;
         const chance = random();
-        const light = chance > (night ? 0.43 : 0.55);
-        c.fillStyle = "#0f142f";
+        const light =
+          chance >
+          { night: 0.43, sunset: 0.55, sunrise: 0.62, day: 0.93 }[phase];
+        c.fillStyle = day ? "#33435f" : "#0f142f";
         c.fillRect(x - 1, y - 1, stride - 2, 8);
         c.fillStyle = light
           ? chance > 0.86
@@ -261,7 +390,11 @@ export function facade(seed: number, rows: number, night: boolean) {
             : chance > 0.67
               ? "#ffab66"
               : "#87c5de"
-          : "#33345a";
+          : day
+            ? chance > 0.4
+              ? "#a9cfe3"
+              : "#7fa6c1"
+            : "#33345a";
         c.fillRect(x, y, stride - 4, 6);
         c.fillStyle = "#2d234565";
         c.fillRect(x, y, stride - 4, random() > 0.6 ? 3 : 1);
@@ -278,7 +411,7 @@ export function facade(seed: number, rows: number, night: boolean) {
         c.fillRect(2, y + 7, 42, 1);
       }
     }
-    c.fillStyle = "#110f2b8c";
+    c.fillStyle = day ? "#22304f66" : "#110f2b8c";
     c.fillRect(38, 0, 10, c.canvas.height);
     c.fillStyle = stripe;
     c.fillRect(1, 1, 46, 2);

@@ -482,6 +482,18 @@ export function project(pose: Shot, [x, y, z]: Point) {
   ];
 }
 
+// The point at height y under a position on screen, undoing project().
+export function groundPoint(pose: Shot, px: number, py: number, y: number) {
+  const { azimuth: a, pitch: b, unit, focus } = pose;
+  const across = (px - pose.dx) / unit;
+  const away =
+    ((pose.dy - py) / unit - (y - focus[1]) * Math.cos(b)) / Math.sin(b);
+  return [
+    focus[0] + across * Math.cos(a) + away * Math.sin(a),
+    focus[2] + across * Math.sin(a) - away * Math.cos(a),
+  ] as const;
+}
+
 export function between(a: Shot, b: Shot, t: number): Shot {
   const mix = (x: number, y: number) => x + (y - x) * t;
   return {

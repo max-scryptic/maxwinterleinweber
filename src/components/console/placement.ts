@@ -148,6 +148,14 @@ export function cartTarget(layout: Layout, place: CartridgePose) {
   );
 }
 
+export function raise([x, y, z]: Point, height: number): Point {
+  return [x, y + height, z];
+}
+
+export function mugAt(layout: Layout): Point {
+  return layout.compact ? [3.67, 0, 5.1] : [5.67, 0, 4.68];
+}
+
 // One chromatic octave. The array index is the semitone above middle C.
 // Half positions sit between white keys, except at E/F and B/C.
 export const pianoKeys = (

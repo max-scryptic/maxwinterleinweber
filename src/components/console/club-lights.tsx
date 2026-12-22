@@ -17,6 +17,7 @@ import {
   PointLight,
   Vector3,
 } from "three";
+import { overcast } from "./sky";
 import type { StudioState } from "./studio";
 import { back, floor } from "./views";
 
@@ -197,6 +198,46 @@ function Beam({
   );
 }
 
+// Light through the window at each hour, and how much the monitor adds to it.
+const daylight = {
+  night: {
+    sky: "#7897ff",
+    sun: "#92baff",
+    tv: "#adc5ff",
+    desk: "#818aff",
+    fill: 1,
+    key: 1.2,
+    screen: 13,
+  },
+  sunrise: {
+    sky: "#c3ccff",
+    sun: "#ffc9a6",
+    tv: "#ffd2b0",
+    desk: "#ffa98c",
+    fill: 1.9,
+    key: 2.7,
+    screen: 7,
+  },
+  day: {
+    sky: "#dcebff",
+    sun: "#fff1dc",
+    tv: "#ffe2c4",
+    desk: "#ffbd9c",
+    fill: 2.9,
+    key: 3.6,
+    screen: 4,
+  },
+  sunset: {
+    sky: "#afccff",
+    sun: "#ffba84",
+    tv: "#ffc593",
+    desk: "#ff9569",
+    fill: 1.46,
+    key: 2.48,
+    screen: 7,
+  },
+};
+
 // Reuse the room's lights. Smooth bass energy and slow sweeps keep even
 // rapid drum breaks free of hard cuts or full-screen flashes.
 export function ClubLights({
@@ -214,16 +255,18 @@ export function ClubLights({
   const amount = useRef(0),
     clock = useRef(0),
     bass = useRef(0);
-  const { night, rave, spectrum } = studio;
+  const { sky, rave, spectrum } = studio;
+  const hour = daylight[sky.phase];
+  const dim = overcast(sky.weather) ? 0.66 : 1;
   const palette = useMemo(
     () => ({
-      sky: new Color(night ? "#7897ff" : "#afccff"),
-      sun: new Color(night ? "#92baff" : "#ffba84"),
-      tv: new Color(night ? "#adc5ff" : "#ffc593"),
-      desk: new Color(night ? "#818aff" : "#ff9569"),
+      sky: new Color(hour.sky),
+      sun: new Color(hour.sun),
+      tv: new Color(hour.tv),
+      desk: new Color(hour.desk),
       piano: new Color("#ff9e59"),
     }),
-    [night],
+    [hour],
   );
   useFrame(({ invalidate }, delta) => {
     const dt = Math.min(delta, 0.1);
@@ -254,8 +297,8 @@ export function ClubLights({
       light.color.copy(base).lerp(color, k);
       light.intensity = MathUtils.lerp(start, end, k);
     }
-    tint(hemi.current, palette.sky, violet, night ? 1 : 1.46, 0.52);
-    tint(key.current, palette.sun, blue, night ? 1.2 : 2.48, 0.62);
+    tint(hemi.current, palette.sky, violet, hour.fill, 0.52);
+    tint(key.current, palette.sun, blue, hour.key * dim, 0.62);
     tint(fill.current, palette.tv, blue, 56, 40 * pulse);
     tint(left.current, palette.desk, pink, 124, 186 * pulse);
     tint(right.current, palette.piano, violet, 96, 230 * pulse);
@@ -283,7 +326,7 @@ export function ClubLights({
       <pointLight
         position={[-0.8, 2.71, 1.28]}
         color="#66eaff"
-        intensity={night ? 13 : 7}
+        intensity={hour.screen}
         distance={6}
       />
       <pointLight ref={fill} position={[-13, 6, 16]} distance={17} />

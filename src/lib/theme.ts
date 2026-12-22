@@ -42,6 +42,16 @@ export function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;
 }
 
+const picks = new Set<() => void>();
+
+/** Calls back when the visitor presses a toggle, but not for the system setting. */
+export function watchPicks(onPick: () => void) {
+  picks.add(onPick);
+  return () => {
+    picks.delete(onPick);
+  };
+}
+
 export function pickTheme(theme: Theme) {
   try {
     localStorage.setItem(KEY, theme);
@@ -64,6 +74,7 @@ export function pickTheme(theme: Theme) {
   // the page out.
   void window.getComputedStyle(document.body).color;
   requestAnimationFrame(() => still.remove());
+  for (const onPick of picks) onPick();
 }
 
 /**

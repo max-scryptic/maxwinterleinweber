@@ -47,12 +47,14 @@ export function WalkControls({
   activate,
   exit,
   lit,
+  strolled,
 }: {
   entryRef: WalkEntry;
   walker: Walker;
   activate: (stop: Stop) => void;
   exit: () => void;
   lit: boolean;
+  strolled: boolean;
 }) {
   const [stop, setStop] = useState(() => walker.nearby());
   const knob = useRef<HTMLSpanElement>(null);
@@ -160,7 +162,12 @@ export function WalkControls({
         <span ref={knob} />
       </div>
       <div className={styles.walkAction}>
-        {!moved && <span>WASD / ↑ ← ↓ →</span>}
+        {!moved && !strolled && (
+          <>
+            <span>WASD / ↑ ← ↓ → or click the floor</span>
+            <em>Tap the floor to walk</em>
+          </>
+        )}
         {stop && (
           <button
             aria-label={
