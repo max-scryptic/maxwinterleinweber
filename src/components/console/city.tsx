@@ -8,6 +8,7 @@ import {
 } from "three";
 import { bridge, facade, harbor } from "./harbor";
 import { art } from "./shapes";
+import type { StudioSound } from "./studio-sound";
 import { back, windowFramePitch } from "./views";
 
 function useMap(texture: CanvasTexture) {
@@ -114,11 +115,13 @@ function Traffic({
   night,
   slope,
   reduced,
+  fx,
 }: {
   active: boolean;
   night: boolean;
   slope: number;
   reduced: MediaQueryList;
+  fx: StudioSound;
 }) {
   const invalidate = useThree((s) => s.invalidate);
   const cars = useRef<Group>(null);
@@ -181,6 +184,7 @@ function Traffic({
           : 0;
       rain.current.opacity = shower;
       rain.current.visible = shower > 0;
+      fx.rain(shower);
       drizzle.offset.set(-t * 0.04, t * 0.53);
     }
   });
@@ -347,7 +351,15 @@ const blocks = [
   [12.15, 7.51, 1.74],
 ];
 
-export function City({ night, active }: { night: boolean; active: boolean }) {
+export function City({
+  night,
+  active,
+  fx,
+}: {
+  night: boolean;
+  active: boolean;
+  fx: StudioSound;
+}) {
   const slope = Math.tan(windowFramePitch);
   const panorama = useMap(useMemo(() => harbor(night), [night]));
   const suspension = useMap(useMemo(() => bridge(night), [night]));
@@ -368,7 +380,13 @@ export function City({ night, active }: { night: boolean; active: boolean }) {
         <planeGeometry args={[28, 7]} />
         <meshBasicMaterial map={suspension} alphaTest={0.16} />
       </mesh>
-      <Traffic active={active} night={night} slope={slope} reduced={reduced} />
+      <Traffic
+        active={active}
+        night={night}
+        slope={slope}
+        reduced={reduced}
+        fx={fx}
+      />
     </group>
   );
 }

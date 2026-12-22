@@ -344,7 +344,8 @@ function Hardware({
   onArrival,
 }: Props) {
   const wake = useThree((state) => state.invalidate);
-  const initial = shot("room", layout);
+  // A shared link can open at any stop.
+  const initial = shot(studio.view, layout, studio.pan, studio.angle);
   const seat = useRef<Group>(null);
   const actor = useRef<Group>(null);
   const walker = studio.walker;
@@ -380,6 +381,7 @@ function Hardware({
 
   // Meter refresh only matters in views where the desk is visible.
   const interval =
+    studio.performing ||
     studio.rave ||
     (studio.playing &&
       ["desk", "room", "player", "mixer"].includes(studio.view))
@@ -611,6 +613,7 @@ function Hardware({
         loaded={studio.track}
         onReady={studio.onDiscReady}
         reduced={reduced}
+        fx={studio.fx}
       />
       <group position={layout.deck} scale={deckScale}>
         <Deck />

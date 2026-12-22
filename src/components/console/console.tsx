@@ -2,6 +2,7 @@
 
 import {
   ArrowUpRight,
+  AudioWaveform,
   Eject,
   Pause,
   Play,
@@ -15,6 +16,10 @@ import { Walker, type Stop } from "./walking";
 import { MixControls } from "./mix-controls";
 import { Spectrum, flatMix } from "./spectrum";
 import { Keyboard } from "./keyboard";
+import { GrandKeyboard } from "./grand-piano";
+import { ObjectTag, useObjectTag } from "./object-tag";
+import { StudioSound, type Cue } from "./studio-sound";
+import { historyDepth, viewFromSearch, visit } from "./studio-url";
 import Scene from "./scene";
 import { modelView } from "./model-layout";
 import { ModelControls } from "./model-controls";
@@ -28,6 +33,7 @@ import {
   useState,
   useSyncExternalStore,
   useCallback,
+  useEffectEvent,
 } from "react";
 import { projects } from "./projects";
 import type { StudioProps } from "../portfolio-view";
@@ -49,6 +55,7 @@ import {
   transports,
   calendarFrame,
   isScan,
+  isScore,
   roomWidth,
   windowFrame,
   shot,
@@ -152,6 +159,7 @@ function Screen({
           autoFocus
           aria-label="Eject"
           aria-keyshortcuts="Escape"
+          data-fx="none"
           onClick={eject}
           className={styles.eject}
         >
@@ -195,9 +203,12 @@ export function Console({
   const watching = tv.mode === "watching";
   const [channel, setChannel] = useState(0);
   const [pressed, setPressed] = useState<string | null>(null);
-  const [view, setView] = useState<View>("room");
+  // The address decides where a visit starts, so a stop can be shared.
+  const [view, setView] = useState<View>(
+    () => viewFromSearch(window.location.search) ?? "room",
+  );
   const pending = useRef<DeskSelection | null>(null);
-  const [arrived, setArrived] = useState<View | null>("room");
+  const [arrived, setArrived] = useState<View | null>(view);
   const atModel = view === "activity" && arrived === view;
   const [city, setCity] = useState(true);
   const [selection, setSelection] = useState<string | null>(null);
@@ -224,6 +235,16 @@ export function Console({
   const [mix, setMix] = useState(flatMix);
   const [rave, setRave] = useState(false);
   const [spectrum] = useState(() => new Spectrum());
+  const [fx] = useState(() => new StudioSound());
+  const [effects, setEffects] = useState(true);
+  const { tag, handlers: tagHandlers, clear: clearTag } = useObjectTag();
+  // Max plays while he sits at the grand. He makes way for the CD player,
+  // and for a visitor who reaches over and plays the keys.
+  const [atGrand, setAtGrand] = useState(false);
+  const [guest, setGuest] = useState(false);
+  // Whether the browser is letting the page make sound yet.
+  const [awake, setAwake] = useState(false);
+  const guestTimer = useRef<number>(undefined);
   const rack = useRef<HTMLButtonElement>(null);
 
   function openPlayer() {
@@ -247,6 +268,7 @@ export function Console({
   const selectedDay = model.cells.find((cell) => cell.day.date === selection);
   const [hover, setHover] = useState<number | null>(null);
   const busy = stage !== "idle";
+  const turnedBack = useRef(false);
   const inserted = busy && stage !== "ejecting";
   const beginPullback = useCallback(() => setStage("ejecting"), []);
 
@@ -269,10 +291,39 @@ export function Console({
       active = false;
       media.pause();
       observer.disconnect();
+      window.clearTimeout(guestTimer.current);
       void audio.current?.close();
       audio.current = null;
     };
   }, [pixelFont]);
+
+  useEffect(() => {
+    const hide = () => fx.setAudible({ hidden: document.hidden });
+    hide();
+    document.addEventListener("visibilitychange", hide);
+    return () => document.removeEventListener("visibilitychange", hide);
+  }, [fx]);
+
+  // Browsers only allow sound after a press, and footsteps and rain have no
+  // press of their own. Open the audio on the first one, whatever it was for.
+  const unlock = useEffectEvent(() => void soundContext());
+  useEffect(() => {
+    const events = ["click", "keydown", "touchend"] as const;
+    const open = () => unlock();
+    for (const event of events) window.addEventListener(event, open, true);
+    return () => {
+      for (const event of events) window.removeEventListener(event, open, true);
+    };
+  }, []);
+
+  useEffect(
+    () => walker?.onFootfall((surface) => fx.step(surface)),
+    [walker, fx],
+  );
+
+  const performing =
+    atGrand && !!walker && ready && awake && sound && !playing && !guest;
+  useEffect(() => (performing ? fx.perform() : undefined), [performing, fx]);
 
   function ejectDisc() {
     player.current?.pause();
@@ -303,9 +354,9 @@ export function Console({
   // Unlock Web Audio on the original press, before camera and CD travel.
   // If analysis is unavailable the media element can still play directly.
   function prepareMusic() {
-    if (!window.AudioContext) return;
     try {
-      const ctx = (audio.current ??= new AudioContext());
+      const ctx = soundContext();
+      if (!ctx) return;
       const attach = () => {
         if (player.current && ctx === audio.current)
           spectrum.connect(ctx, player.current);
@@ -332,6 +383,7 @@ export function Console({
     const next = disc ?? ((track ?? 0) + step + tracks.length) % tracks.length;
     if (!sound) {
       setSound(true);
+      fx.setAudible({ sound: true });
       media.muted = false;
     }
     setFailed(false);
@@ -350,33 +402,25 @@ export function Console({
 
   function soundContext() {
     if (!window.AudioContext) return null;
-    if (!audio.current || audio.current.state === "closed")
-      audio.current = new AudioContext();
+    if (!audio.current || audio.current.state === "closed") {
+      const created = (audio.current = new AudioContext());
+      created.onstatechange = () => setAwake(created.state === "running");
+    }
     const ctx = audio.current;
-    if (ctx.state !== "running") void ctx.resume();
+    fx.use(ctx);
+    if (ctx.state !== "running") void ctx.resume().catch(() => {});
     return ctx;
   }
 
-  function click(loading: boolean) {
-    const ctx = sound && soundContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const notes = loading ? [140, 76, 523, 784] : [392, 262, 85];
-    notes.forEach((pitch, i) => {
-      const time = now + (loading ? [0, 1.11, 1.19, 1.3] : [0, 0.08, 0.82])[i];
-      const osc = ctx.createOscillator(),
-        gain = ctx.createGain();
-      osc.frequency.value = pitch;
-      osc.type = "square";
-      gain.gain.setValueAtTime(0.035, time);
-      gain.gain.exponentialRampToValueAtTime(
-        0.0001,
-        time + (pitch < 200 ? 0.062 : 0.22),
-      );
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(time);
-      osc.stop(time + 0.24);
-    });
+  function toggleSound() {
+    if (sound) player.current?.pause();
+    fx.setAudible({ sound: !sound });
+    setSound(!sound);
+  }
+
+  function toggleLight(on: boolean, change: (on: boolean) => void) {
+    fx.play(on ? "lamp-on" : "lamp-off");
+    change(on);
   }
 
   const atDesk = arrived === "desk" && view === "desk";
@@ -397,7 +441,9 @@ export function Console({
       setPressed(null);
       setGlow(null);
       setHover(null);
+      clearTag();
       scrub(null);
+      if (next !== "piano" && !isScore(next)) setAtGrand(false);
       if (!isScan(next)) setAngle(walker && next === "piano" ? -0.22 : 0);
       if (next === "activity") {
         if (view !== next) spin.current = 0;
@@ -408,7 +454,7 @@ export function Console({
       if (next !== view && walker) setArrived(null);
       setView(next);
     },
-    [busy, view, walker],
+    [busy, view, walker, clearTag],
   );
   // Keep the camera and the live picture in place until the CRT has cooled.
   const go = useCallback(
@@ -422,11 +468,44 @@ export function Console({
         next !== "videos"
       ) {
         setGlow(null);
+        fx.play("tv-off");
         setShutdown(next);
       } else travel(next);
     },
-    [view, arrived, busy, tv.mode, shutdown, travel],
+    [view, arrived, busy, tv.mode, shutdown, travel, fx],
   );
+
+  // Give each stop its own history entry. After Back or Forward the address
+  // is already right, and it stays bare while the studio is closing.
+  const depth = useRef(0);
+  useEffect(() => {
+    const current = viewFromSearch(window.location.search);
+    if (current && current !== view)
+      visit(view, isScan(current) && isScan(view));
+    depth.current = historyDepth();
+  }, [view]);
+  const onHistory = useEffectEvent((event: PopStateEvent) => {
+    const next = viewFromSearch(window.location.search);
+    if (!next) return;
+    if (busy) {
+      // A cartridge fills the screen. Take it out and stay at the desk.
+      const step = depth.current - historyDepth(event.state);
+      if (step) window.history.go(step);
+      if (next !== view) {
+        if (stage === "loading") turnedBack.current = true;
+        else if (stage === "playing") toggle();
+      }
+      return;
+    }
+    depth.current = historyDepth(event.state);
+    if (shutdown) setShutdown(next === "videos" ? null : next);
+    else if (next !== view) go(next);
+  });
+  useEffect(() => {
+    const move = (event: PopStateEvent) => onHistory(event);
+    window.addEventListener("popstate", move);
+    return () => window.removeEventListener("popstate", move);
+  }, []);
 
   useEffect(() => {
     function navigate(event: KeyboardEvent) {
@@ -448,7 +527,7 @@ export function Console({
   }, [go, watching, view, layout]);
 
   function activate(stop: Stop) {
-    if (stop === "lamp") setFloorLight((on) => !on);
+    if (stop === "lamp") toggleLight(!floorLight, setFloorLight);
     else go(stop);
   }
 
@@ -471,13 +550,15 @@ export function Console({
     ).matches;
     if (instant && busy) rest();
     else setStage(busy ? "dissolving" : instant ? "playing" : "loading");
-    click(!busy);
+    soundContext();
+    fx.play(busy ? "cartridge-out" : "cartridge-in");
   }
 
   // Let the camera settle before moving anything on the desk. Navigating
   // elsewhere during the trip cancels the queued selection.
   function arrive(destination: View) {
     setArrived(destination);
+    setAtGrand(!!walker && (destination === "piano" || isScore(destination)));
     const selection = pending.current;
     if (!selection) return;
     pending.current = null;
@@ -504,8 +585,28 @@ export function Console({
     buttons.current[next]?.focus();
   }
 
+  function playGuest() {
+    // Keys sound on the press, before the click that opens the audio.
+    soundContext();
+    setGuest(true);
+    window.clearTimeout(guestTimer.current);
+    guestTimer.current = window.setTimeout(() => setGuest(false), 6000);
+  }
+
   return (
-    <div className={styles.room} data-busy={busy}>
+    <div
+      className={styles.room}
+      data-busy={busy}
+      onClick={(event) => {
+        // Every control clicks. Name a different sound with data-fx, or
+        // "none" where the action has one of its own.
+        const control = (event.target as Element).closest<HTMLElement>(
+          "button, a",
+        );
+        const cue = control && (control.dataset.fx ?? "tap");
+        if (cue && cue !== "none") fx.play(cue as Cue);
+      }}
+    >
       {inRoom && (
         <>
           <ControlMode
@@ -551,12 +652,24 @@ export function Console({
           </button>
         )}
         <button
+          aria-label="Sound effects"
+          aria-pressed={sound && effects}
+          disabled={!sound}
+          data-fx="none"
+          onClick={() => {
+            fx.setAudible({ effects: !effects });
+            if (!effects) fx.play("switch");
+            setEffects(!effects);
+          }}
+        >
+          <AudioWaveform size={18} />
+          <b>FX</b> <i>{sound && effects ? "on" : "off"}</i>
+        </button>
+        <button
           aria-label="Sound"
           aria-pressed={sound}
-          onClick={() => {
-            if (sound) player.current?.pause();
-            setSound(!sound);
-          }}
+          data-fx="none"
+          onClick={toggleSound}
         >
           {sound ? <Volume2 size={18} /> : <VolumeX size={18} />} Sound{" "}
           {sound ? "on" : "off"}
@@ -567,6 +680,7 @@ export function Console({
       )}
       <div
         className={styles.stage}
+        {...tagHandlers}
         data-pannable={
           (view === "window" && windowFrame(layout).travel > 0) || undefined
         }
@@ -639,6 +753,8 @@ export function Console({
                   floorLight,
                   playing,
                   spectrum,
+                  fx,
+                  performing,
                   mix,
                   rave,
                   note,
@@ -652,12 +768,19 @@ export function Console({
                 hover={hover}
                 onArrival={arrive}
                 onReady={() => {
+                  if (view !== "room") walkEntry.current = null;
                   if (!ready && walkEntry.current) enterCharacter();
                   onReady();
                 }}
                 index={index}
                 inserted={inserted}
-                onDock={() => setStage("playing")}
+                onDock={() => {
+                  if (!turnedBack.current) return setStage("playing");
+                  // Back was pressed while it was still loading.
+                  turnedBack.current = false;
+                  setStage("dissolving");
+                  fx.play("cartridge-out");
+                }}
                 onRest={rest}
               />
             )}
@@ -687,7 +810,7 @@ export function Console({
               pose={shot(view, layout, shift, angle)}
               layout={layout}
               lit={floorLight}
-              toggle={() => setFloorLight((on) => !on)}
+              toggle={() => toggleLight(!floorLight, setFloorLight)}
               highlight={setGlow}
             />
           )}
@@ -701,6 +824,14 @@ export function Console({
               highlight={setGlow}
             />
           )}
+        {ready && view === "piano" && arrived === view && (
+          <GrandKeyboard
+            layout={layout}
+            pose={shot(view, layout, 0, angle)}
+            fx={fx}
+            onPlay={playGuest}
+          />
+        )}
         {atDesk && (
           <section
             className={styles.targets}
@@ -721,6 +852,8 @@ export function Console({
                     buttons.current[i] = el;
                   }}
                   aria-label={item.name}
+                  data-tag={busy ? undefined : item.name}
+                  data-fx="none"
                   disabled={busy || !ready}
                   onPointerEnter={(e) => {
                     if (!busy && e.pointerType !== "touch") setHover(i);
@@ -764,6 +897,7 @@ export function Console({
                 <button
                   key={id}
                   aria-label={id === "play" && playing ? "Pause music" : label}
+                  data-fx="switch"
                   disabled={
                     track === null
                       ? id !== "play"
@@ -843,6 +977,7 @@ export function Console({
             >
               <button
                 data-object="window"
+                data-tag="City"
                 aria-label="Look out over the city"
                 style={target(
                   layout,
@@ -858,18 +993,22 @@ export function Console({
                 target="_blank"
                 rel="noopener noreferrer"
                 data-object="poster"
+                data-tag="Scryptic"
                 aria-label="Visit Scryptic"
                 style={target(layout, layout.poster, 1.88, 2.19, -0.27)}
               />
               <button
                 data-object="lamp"
+                data-tag="Desk lamp"
+                data-fx="none"
                 aria-label="Desk lamp"
                 aria-pressed={light}
-                onClick={() => setLight(!light)}
+                onClick={() => toggleLight(!light, setLight)}
                 style={target(layout, layout.lamp, 1.7, 1.92)}
               />
               <button
                 data-object="mixer"
+                data-tag="Audio mixer"
                 aria-label="Audio mixer"
                 style={target(
                   layout,
@@ -885,6 +1024,8 @@ export function Console({
                   <button
                     key={song.src}
                     data-object={`disc-${i}`}
+                    data-tag={"Play " + song.title}
+                    data-fx="none"
                     aria-label={"Play CD: " + song.title}
                     style={target(layout, discPosition(layout, i), 1.67, 1.02)}
                     onClick={(e) => {
@@ -900,6 +1041,7 @@ export function Console({
                 <button
                   ref={rack}
                   data-object="player"
+                  data-tag="CD player"
                   aria-label="CD player"
                   onClick={openPlayer}
                   style={target(
@@ -919,6 +1061,7 @@ export function Console({
             )}
           </>
         )}
+        {tag && !busy && <ObjectTag tag={tag} font={pixelFont} />}
       </div>
       {atModel && (
         <ModelControls
@@ -937,6 +1080,7 @@ export function Console({
       {view === "videos" && (
         <VideoControls
           tv={tv}
+          fx={fx}
           onShutdown={shutdown ? () => travel(shutdown) : undefined}
           setTv={setTv}
           tune={setChannel}
