@@ -3,6 +3,8 @@
 import { useCallback, useSyncExternalStore } from "react";
 
 export const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+/** Phones and tablets, where a finger is the main way of pointing. */
+export const TOUCH = "(pointer: coarse)";
 
 /**
  * Subscribes to a CSS media query.
