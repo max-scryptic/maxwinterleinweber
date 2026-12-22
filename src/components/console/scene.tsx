@@ -342,7 +342,7 @@ function fade(group: Group | null, opacity: number, desk = 0, coverage = 1) {
   });
 }
 
-// Where he is heading after a click on the floor.
+// Where he is heading after a tap on the floor.
 function WalkMarker({ walker }: { walker: Walker }) {
   const ring = useRef<Mesh>(null);
   useFrame(({ clock }) => {
@@ -412,7 +412,6 @@ function Hardware({
   // Rain and snow need a smoother beat than the breathing and the lamps do.
   const falling = !!studio.sky.weather?.strength;
   const interval =
-    studio.performing ||
     studio.rave ||
     (studio.playing &&
       ["desk", "room", "player", "mixer"].includes(studio.view))

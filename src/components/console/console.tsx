@@ -16,7 +16,6 @@ import { Walker, type Stop } from "./walking";
 import { MixControls } from "./mix-controls";
 import { Spectrum, flatMix } from "./spectrum";
 import { Keyboard } from "./keyboard";
-import { GrandKeyboard } from "./grand-piano";
 import { ObjectTag, useObjectTag } from "./object-tag";
 import { Sip } from "./coffee";
 import { savedSwitch, saveSwitch } from "./settings";
@@ -48,6 +47,7 @@ import {
   Details,
   type DeskSelection,
 } from "./navigation";
+import { TOUCH, useMediaQuery } from "@/hooks/use-media-query";
 import { roomModel, rememberModel, type VersionId } from "@/lib/figure";
 import {
   backView,
@@ -59,7 +59,6 @@ import {
   transports,
   calendarFrame,
   isScan,
-  isScore,
   roomWidth,
   windowFrame,
   shot,
@@ -207,6 +206,8 @@ export function Console({
 }: StudioProps) {
   const [walker, setWalker] = useState<Walker | null>(null);
   const [strolled, setStrolled] = useState(false);
+  // Tapping the floor is for touch screens. A computer walks with its keys.
+  const tapToWalk = useMediaQuery(TOUCH);
   const [tv, setTv] = useState<TvState>({ mode: "off" });
   const [shutdown, setShutdown] = useState<View | null>(null);
   const [scan, setScan] = useState<VersionId>(roomModel);
@@ -250,13 +251,6 @@ export function Console({
   const [effects, setEffects] = useState(() => savedSwitch("effects"));
   const [fx] = useState(() => new StudioSound(sound, effects));
   const { tag, handlers: tagHandlers, clear: clearTag } = useObjectTag();
-  // Max plays while he sits at the grand. He makes way for the CD player,
-  // and for a visitor who reaches over and plays the keys.
-  const [atGrand, setAtGrand] = useState(false);
-  const [guest, setGuest] = useState(false);
-  // Whether the browser is letting the page make sound yet.
-  const [awake, setAwake] = useState(false);
-  const guestTimer = useRef<number>(undefined);
   const rack = useRef<HTMLButtonElement>(null);
 
   function openPlayer() {
@@ -302,7 +296,6 @@ export function Console({
       active = false;
       media.pause();
       observer.disconnect();
-      window.clearTimeout(guestTimer.current);
       void audio.current?.close();
       audio.current = null;
     };
@@ -331,10 +324,6 @@ export function Console({
     () => walker?.onFootfall((surface) => fx.step(surface)),
     [walker, fx],
   );
-
-  const performing =
-    atGrand && !!walker && ready && awake && sound && !playing && !guest;
-  useEffect(() => (performing ? fx.perform() : undefined), [performing, fx]);
 
   function ejectDisc() {
     player.current?.pause();
@@ -413,10 +402,8 @@ export function Console({
 
   function soundContext() {
     if (!window.AudioContext) return null;
-    if (!audio.current || audio.current.state === "closed") {
-      const created = (audio.current = new AudioContext());
-      created.onstatechange = () => setAwake(created.state === "running");
-    }
+    if (!audio.current || audio.current.state === "closed")
+      audio.current = new AudioContext();
     const ctx = audio.current;
     fx.use(ctx);
     if (ctx.state !== "running") void ctx.resume().catch(() => {});
@@ -455,7 +442,6 @@ export function Console({
       setHover(null);
       clearTag();
       scrub(null);
-      if (next !== "piano" && !isScore(next)) setAtGrand(false);
       if (!isScan(next)) setAngle(walker && next === "piano" ? -0.22 : 0);
       if (next === "activity") {
         if (view !== next) spin.current = 0;
@@ -570,7 +556,6 @@ export function Console({
   // elsewhere during the trip cancels the queued selection.
   function arrive(destination: View) {
     setArrived(destination);
-    setAtGrand(!!walker && (destination === "piano" || isScore(destination)));
     const selection = pending.current;
     if (!selection) return;
     pending.current = null;
@@ -601,14 +586,6 @@ export function Console({
   function takeSip() {
     setGlow(null);
     sip.start();
-  }
-
-  function playGuest() {
-    // Keys sound on the press, before the click that opens the audio.
-    soundContext();
-    setGuest(true);
-    window.clearTimeout(guestTimer.current);
-    guestTimer.current = window.setTimeout(() => setGuest(false), 6000);
   }
 
   return (
@@ -714,9 +691,9 @@ export function Console({
         data-pannable={
           (view === "window" && windowFrame(layout).travel > 0) || undefined
         }
-        data-walkable={(walker && inRoom) || undefined}
+        data-walkable={(tapToWalk && walker && inRoom) || undefined}
         onClick={(e) => {
-          if (!walker || !inRoom) return;
+          if (!tapToWalk || !walker || !inRoom) return;
           const box = e.currentTarget.getBoundingClientRect();
           const [x, z] = groundPoint(
             walker.follow(layout),
@@ -797,7 +774,6 @@ export function Console({
                   playing,
                   spectrum,
                   fx,
-                  performing,
                   mix,
                   rave,
                   note,
@@ -868,14 +844,6 @@ export function Console({
               highlight={setGlow}
             />
           )}
-        {ready && view === "piano" && arrived === view && (
-          <GrandKeyboard
-            layout={layout}
-            pose={shot(view, layout, 0, angle)}
-            fx={fx}
-            onPlay={playGuest}
-          />
-        )}
         {atDesk && (
           <section
             className={styles.targets}
