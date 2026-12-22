@@ -412,7 +412,6 @@ function Hardware({
   // Rain and snow need a smoother beat than the breathing and the lamps do.
   const falling = !!studio.sky.weather?.strength;
   const interval =
-    studio.performing ||
     studio.rave ||
     (studio.playing &&
       ["desk", "room", "player", "mixer"].includes(studio.view))

@@ -62,7 +62,6 @@ export type StudioState = {
   failed: boolean;
   note: number | null;
   fx: StudioSound;
-  performing: boolean;
 };
 const charcoal = "#222439";
 
