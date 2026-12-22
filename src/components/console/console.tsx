@@ -309,6 +309,7 @@ export function Console({
   }, [pixelFont]);
 
   useEffect(() => {
+    void fx.preload();
     const hide = () => fx.setAudible({ hidden: document.hidden });
     hide();
     document.addEventListener("visibilitychange", hide);
