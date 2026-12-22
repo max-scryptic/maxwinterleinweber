@@ -342,7 +342,7 @@ function fade(group: Group | null, opacity: number, desk = 0, coverage = 1) {
   });
 }
 
-// Where he is heading after a click on the floor.
+// Where he is heading after a tap on the floor.
 function WalkMarker({ walker }: { walker: Walker }) {
   const ring = useRef<Mesh>(null);
   useFrame(({ clock }) => {

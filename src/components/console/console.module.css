@@ -596,7 +596,7 @@ body:has(.room[data-busy="true"]) {
 .weather {
   position: absolute;
   z-index: 4;
-  top: calc(var(--edge) + 54px);
+  bottom: var(--edge);
   left: var(--edge);
   padding: 8px 13px;
   border: var(--line);
@@ -711,6 +711,10 @@ body:has(.room[data-busy="true"]) {
   .pan {
     bottom: 126px;
   }
+  /* The dock fills the bottom edge, so sit just above it. */
+  .weather {
+    bottom: 78px;
+  }
   .scans {
     bottom: 128px;
   }
@@ -778,6 +782,9 @@ body:has(.room[data-busy="true"]) {
   }
   .pan {
     bottom: 62px;
+  }
+  .weather {
+    bottom: 58px;
   }
 }
 .tv {
@@ -1105,7 +1112,7 @@ body:has(.room[data-busy="true"]) {
 .stick {
   left: var(--edge);
   bottom: calc(var(--edge) + 78px);
-  display: grid;
+  display: none;
   place-items: center;
   width: 98px;
   height: 98px;
@@ -1133,7 +1140,10 @@ body:has(.room[data-busy="true"]) {
     padding: 7px 10px;
   }
 }
-@media (pointer: coarse), (max-width: 700px) {
+@media (pointer: coarse) {
+  .stick {
+    display: grid;
+  }
   .walkAction span,
   .walkAction kbd {
     display: none;

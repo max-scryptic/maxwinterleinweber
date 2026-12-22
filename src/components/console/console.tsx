@@ -48,6 +48,7 @@ import {
   Details,
   type DeskSelection,
 } from "./navigation";
+import { TOUCH, useMediaQuery } from "@/hooks/use-media-query";
 import { roomModel, rememberModel, type VersionId } from "@/lib/figure";
 import {
   backView,
@@ -207,6 +208,8 @@ export function Console({
 }: StudioProps) {
   const [walker, setWalker] = useState<Walker | null>(null);
   const [strolled, setStrolled] = useState(false);
+  // Tapping the floor is for touch screens. A computer walks with its keys.
+  const tapToWalk = useMediaQuery(TOUCH);
   const [tv, setTv] = useState<TvState>({ mode: "off" });
   const [shutdown, setShutdown] = useState<View | null>(null);
   const [scan, setScan] = useState<VersionId>(roomModel);
@@ -714,9 +717,9 @@ export function Console({
         data-pannable={
           (view === "window" && windowFrame(layout).travel > 0) || undefined
         }
-        data-walkable={(walker && inRoom) || undefined}
+        data-walkable={(tapToWalk && walker && inRoom) || undefined}
         onClick={(e) => {
-          if (!walker || !inRoom) return;
+          if (!tapToWalk || !walker || !inRoom) return;
           const box = e.currentTarget.getBoundingClientRect();
           const [x, z] = groundPoint(
             walker.follow(layout),

@@ -164,7 +164,7 @@ export function WalkControls({
       <div className={styles.walkAction}>
         {!moved && !strolled && (
           <>
-            <span>WASD / ↑ ← ↓ → or click the floor</span>
+            <span>WASD / ↑ ← ↓ →</span>
             <em>Tap the floor to walk</em>
           </>
         )}
