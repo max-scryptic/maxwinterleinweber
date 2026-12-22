@@ -12,6 +12,9 @@ export function screensaver(seconds: number) {
   };
 }
 
+// Milliseconds for the light to run along the loading bar and start again.
+export const loaderPeriod = 1200;
+
 export const monitorFragment = `
   varying vec2 screenUV;
   uniform sampler2D glass;
@@ -19,6 +22,8 @@ export const monitorFragment = `
   uniform vec3 tint;
   uniform float transfer;
   uniform float loaderScale;
+  uniform float loading;
+  uniform float phase;
 
   void main() {
     vec2 pixel = floor(screenUV * vec2(256., 144.)) + .5;
@@ -41,12 +46,13 @@ export const monitorFragment = `
     float pulse = smoothstep(.12, .2, transfer) * (1. - smoothstep(.2, .34, transfer));
     color += mint * pulse * exp(-distanceY * .8);
 
-    // Only the centered progress bar needs to compensate for the camera crop.
+    // A light runs along the bar. It has the size, place and rhythm of
+    // .loader in console.module.css, which takes over inside the frame.
     vec2 bar = floor((screenUV - .5) * vec2(256., 144.) / loaderScale) + vec2(42.5, 3.5);
     if (bar.x >= 0. && bar.x < 84. && bar.y >= 0. && bar.y < 6.) {
       float segment = floor(bar.x / 7.);
-      float filled = step(segment + .5, 12. * smoothstep(.28, .98, transfer));
-      if (mod(bar.x, 7.) < 6.) color += mint * mix(.09, .9, filled) * smoothstep(.2, .34, transfer);
+      float lit = max(0., 1. - fract(phase - segment * .0625) * 4.);
+      if (mod(bar.x, 7.) < 6.) color += mint * mix(.09, .9, lit) * smoothstep(.2, .34, transfer) * loading;
     }
     color *= .88 + .12 * mod(floor(pixel.y), 2.);
     gl_FragColor = vec4(color, 1.);

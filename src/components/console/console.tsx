@@ -37,6 +37,7 @@ import {
   useEffectEvent,
 } from "react";
 import { projects } from "./projects";
+import { loaderPeriod } from "./display";
 import type { StudioProps } from "../portfolio-view";
 import {
   PanHint,
@@ -70,6 +71,7 @@ import {
   cartTarget,
   target,
   discPosition,
+  monitorFrame,
   mugAt,
   raise,
 } from "./placement";
@@ -89,8 +91,10 @@ function Screen({
   eject,
   dissolving,
   onDissolved,
+  bar,
 }: {
   index: number;
+  bar: number;
   docked: boolean;
   eject: () => void;
   dissolving: boolean;
@@ -99,9 +103,25 @@ function Screen({
   const project = projects[index];
   const frame = useRef<HTMLIFrameElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
-  // "waking" plays the switch-on animation. A site that only reports its full
-  // load after docking is already on show, so it goes straight to "on".
-  const [screen, setScreen] = useState<"waiting" | "waking" | "on">("waiting");
+  // The loading screen gives way shortly after the site announces itself, or
+  // at its full load if that comes first.
+  const [announced, setAnnounced] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (!announced || dissolving) return;
+    // Sites announce themselves from the head, before there is a page to see.
+    // Give them a moment to draw it rather than fading to a blank screen.
+    const timer = setTimeout(() => setLoaded(true), 500);
+    return () => clearTimeout(timer);
+  }, [announced, dissolving]);
+  const loader = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // Join the 3D loading bar in step.
+    loader.current!.style.setProperty(
+      "--phase",
+      -(performance.now() % loaderPeriod) + "ms",
+    );
+  }, []);
   // A cross-origin page owns its cursor and keyboard events. Cooperating
   // sites announce themselves before their first paint, on every page they
   // open, and can forward Escape from the focused page.
@@ -114,7 +134,7 @@ function Screen({
     if (event.data === "studio:ready") {
       // The page turns on the pixel cursor when it hears back.
       frame.current?.contentWindow?.postMessage("studio:monitor", event.origin);
-      setScreen((state) => (state === "waiting" ? "waking" : state));
+      setAnnounced(true);
     } else if (event.data === "studio:eject" && docked && !dissolving) eject();
   });
   useEffect(() => {
@@ -130,13 +150,11 @@ function Screen({
   }, [docked]);
   useLayoutEffect(() => {
     if (!dissolving) return;
-    // Fade the entire live surface in one pass. Keep the final frame
-    // transparent until unmount so the iframe cannot flash back on exit.
+    // Fade the entire live surface in one pass, down to the 3D monitor behind
+    // it. Keep the final frame transparent until unmount so the iframe cannot
+    // flash back on exit. An early eject starts from the fade already reached.
     const animation = dialog.current!.animate(
-      [
-        { opacity: 1, clipPath: "inset(0% 0)" },
-        { opacity: 0, clipPath: "inset(50% 0)" },
-      ],
+      [{ opacity: getComputedStyle(dialog.current!).opacity }, { opacity: 0 }],
       { duration: 350, fill: "forwards", easing: "ease-in-out" },
     );
     animation.onfinish = onDissolved;
@@ -146,7 +164,8 @@ function Screen({
     <dialog
       ref={dialog}
       inert={dissolving}
-      data-screen={screen}
+      data-loaded={loaded}
+      style={{ "--loader": bar + "px" } as React.CSSProperties}
       onCancel={(e) => {
         e.preventDefault();
         eject();
@@ -156,12 +175,6 @@ function Screen({
     >
       <nav aria-label="Monitor controls">
         <strong>{project.name}</strong>
-        {screen === "waiting" && (
-          <Spinner
-            aria-label="Loading website"
-            className="size-4 shrink-0 motion-reduce:animate-none"
-          />
-        )}
         <a href={project.url} target="_blank" rel="noopener noreferrer">
           Open site <ArrowUpRight size={16} />
         </a>
@@ -177,16 +190,23 @@ function Screen({
         </button>
       </nav>
       <div className={styles.glass}>
+        <div
+          ref={loader}
+          className={styles.loader}
+          role={loaded ? undefined : "status"}
+          aria-label={loaded ? undefined : "Loading website"}
+        >
+          {Array.from({ length: 12 }, (_, i) => (
+            <i key={i} style={{ "--i": i } as React.CSSProperties} />
+          ))}
+        </div>
         <iframe
           ref={frame}
           title={project.name}
           src={project.url}
           allowFullScreen
           onLoad={() => {
-            if (dissolving) return;
-            setScreen((state) =>
-              state !== "waiting" ? state : docked ? "on" : "waking",
-            );
+            if (!dissolving) setLoaded(true);
           }}
         />
       </div>
@@ -797,6 +817,7 @@ export function Console({
                 }}
                 index={index}
                 inserted={inserted}
+                loading={stage === "loading" || stage === "playing"}
                 onDock={() => {
                   if (!turnedBack.current) return setStage("playing");
                   // Back was pressed while it was still loading.
@@ -1142,6 +1163,7 @@ export function Console({
         <Screen
           key={screening}
           index={screening}
+          bar={monitorFrame(layout).loader}
           docked={inserted && stage !== "loading"}
           eject={() => toggle()}
           dissolving={stage === "dissolving"}

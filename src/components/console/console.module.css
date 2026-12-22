@@ -136,52 +136,72 @@ body:has(.frame) {
   visibility: hidden;
   pointer-events: none;
 }
-/* Leave the 3D loader visible behind slow sites, and let the page draw over it
-   as it arrives. Eject and Open site remain available even if the embedded
-   page never finishes loading. */
-.monitor:not([data-screen="waiting"])::before {
+.monitor::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   background: linear-gradient(177deg, #f1ebdd, #beb6a6);
 }
-.monitor[data-screen="waiting"] .glass {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
+/* The frame fades in around the loading screen, and the website fades in over
+   it. Eject and Open site work even if the page never finishes loading. */
+.loader {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--loader) / 84);
+  background: radial-gradient(ellipse at 32% 20%, #23243e, #111626 62%, #090b1c);
 }
-.monitor[data-screen="waiting"] iframe {
-  background: transparent;
+.monitor[data-loaded="true"] .loader {
+  visibility: hidden;
+}
+.loader i {
+  width: calc(var(--loader) / 14);
+  height: calc(var(--loader) / 14);
+  background: #8bebd3;
+  opacity: 0.12;
+}
+.monitor iframe {
+  opacity: 0;
+}
+.monitor[open][data-loaded="true"] iframe {
+  opacity: 1;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .monitor[open] nav {
-    animation: revealControls 260ms ease-out;
+  .monitor[open] {
+    animation: fadeIn 380ms ease-in-out;
     animation-play-state: var(--reveal, running);
   }
-  .monitor[open]::before,
-  .monitor[open][data-screen="waking"] .glass {
-    animation: revealWebsite 380ms cubic-bezier(0.22, 0.7, 0.32, 1);
-    animation-play-state: var(--reveal, running);
+  .monitor[open][data-loaded="true"] iframe {
+    transition: opacity 520ms 120ms ease-in-out;
+  }
+  /* Stop drawing the loading bar once the website covers it. */
+  .monitor[data-loaded="true"] .loader {
+    transition: visibility 0s 640ms;
+  }
+  .loader i {
+    animation: runLight 1200ms linear infinite;
+    animation-delay: calc(var(--phase, 0ms) + var(--i) * 75ms);
   }
   /* An immediate eject must not keep brightening the website as it fades. */
   .monitor[inert] {
     --reveal: paused;
   }
 }
-@keyframes revealControls {
+@keyframes fadeIn {
   from {
     opacity: 0;
   }
 }
-@keyframes revealWebsite {
+@keyframes runLight {
   from {
-    clip-path: inset(50% 0);
-    opacity: 0;
+    opacity: 0.95;
   }
+  25%,
   to {
-    clip-path: inset(0% 0);
-    opacity: 1;
+    opacity: 0.12;
   }
 }
 @keyframes power {
@@ -250,6 +270,7 @@ body:has(.frame) {
   box-shadow: inset 0 0 22px #150b2145;
 }
 .glass iframe {
+  position: relative;
   width: 100%;
   height: 100%;
   background: white;

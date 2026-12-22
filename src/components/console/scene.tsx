@@ -31,7 +31,7 @@ import {
   type View,
 } from "./views";
 import type { Walker } from "./walking";
-import { monitorFragment, screensaver } from "./display";
+import { loaderPeriod, monitorFragment, screensaver } from "./display";
 import { standbyGlass } from "./tv-art";
 import { sticker, projects } from "./projects";
 import { Block } from "./shapes";
@@ -44,7 +44,7 @@ import { Pixels } from "./pixels";
 import type { StudioState } from "./studio";
 import { Character, Seat } from "./interior";
 import { Room } from "./room";
-import type { Layout } from "./placement";
+import { monitorFrame, tubeSize, type Layout } from "./placement";
 
 const Rounded = extend(RoundedBoxGeometry);
 type Props = {
@@ -53,6 +53,7 @@ type Props = {
   hover: number | null;
   index: number;
   inserted: boolean;
+  loading: boolean;
   onArrival: (view: View) => void;
   onDock: () => void;
   onReady: (ready: boolean) => void;
@@ -65,8 +66,12 @@ const trim = "#b8af9d",
 function Monitor({
   progress,
   reduced,
+  layout,
+  loading,
 }: {
   progress: React.RefObject<number>;
+  layout: Layout;
+  loading: boolean;
   reduced: MediaQueryList;
 }) {
   const glass = useMemo(() => standbyGlass(), []);
@@ -78,17 +83,24 @@ function Monitor({
       glass: { value: glass },
       transfer: { value: 0 },
       loaderScale: { value: 1 },
+      loading: { value: 0 },
+      phase: { value: 0 },
       center: { value: new Vector2() },
       tint: { value: new Color() },
     }),
     [glass],
   );
-  useFrame(({ size }, delta) => {
+  useFrame((_, delta) => {
     if (!tube.current) return;
     const u = tube.current.uniforms;
-    // The close-up crops the sides in portrait and the top in landscape.
-    const aspect = size.width / size.height;
-    u.loaderScale.value = Math.min(0.8, aspect, 1.65 / aspect);
+    // The bar is 84 of the tube's 256 virtual pixels before scaling.
+    const frame = monitorFrame(layout);
+    u.loaderScale.value =
+      (frame.loader * 256) / (84 * tubeSize.width * frame.unit);
+    u.loading.value = Number(loading);
+    u.phase.value = reduced.matches
+      ? 0
+      : (performance.now() % loaderPeriod) / loaderPeriod;
     // Freeze the bounce once the cartridge seats. The camera and the
     // loader share a timeline, including when the cartridge is ejected.
     u.transfer.value = Math.max(
@@ -314,6 +326,8 @@ const cartridgeSeated = 0.49;
 // then the camera hurries to the screen. Ejecting runs at the first pace.
 const insertPace = 1 / 2.28;
 const zoomPace = 1 / 1.1;
+// Fade the frame in over the last of the zoom, while the camera is settling.
+const frameAt = 0.84;
 const { lerp } = MathUtils;
 
 // The visitor and seat share the desk fade in mouse mode. While walking,
@@ -371,6 +385,7 @@ function Hardware({
   index,
   hover,
   inserted,
+  loading,
   onDock,
   onRest,
   onArrival,
@@ -448,7 +463,7 @@ function Hardware({
   }, [inserted, interval, wake, reduced]);
 
   // Update the lens before the lifted savings note follows it.
-  useFrame(({ camera, size, invalidate }, delta) => {
+  useFrame(({ camera, invalidate }, delta) => {
     const cam = camera as OrthographicCamera;
     const prev = progress.current;
     const still = reduced.matches;
@@ -626,10 +641,11 @@ function Hardware({
       .set(-pose.dx / pose.unit, pose.dy / pose.unit, 58)
       .applyQuaternion(cam.quaternion)
       .add(look);
-    const close = Math.max(size.width / 4.57, size.height / 2.62);
-    cam.zoom = pose.unit * Math.pow(close / pose.unit, zoom);
+    const frame = monitorFrame(layout);
+    cam.zoom = pose.unit * Math.pow(frame.unit / pose.unit, zoom);
+    cam.position.y += (frame.dy * zoom) / cam.zoom;
     cam.updateProjectionMatrix();
-    if (t === 1 && prev < 1) onDock();
+    if (inserted && t >= frameAt && prev < frameAt) onDock();
     if (t === 0 && prev > 0) onRest();
     if (moving) invalidate();
   }, -1);
@@ -656,7 +672,12 @@ function Hardware({
         <AudioRack studio={studio} />
       </group>
       <group name="desk" position={layout.monitor} scale={monitorScale}>
-        <Monitor progress={progress} reduced={reduced} />
+        <Monitor
+          progress={progress}
+          reduced={reduced}
+          layout={layout}
+          loading={loading}
+        />
       </group>
       <Discs
         layout={layout}
