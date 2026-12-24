@@ -33,9 +33,14 @@ to play and in what order.
 | Field        | Required | What it is                                                       |
 | ------------ | -------- | ---------------------------------------------------------------- |
 | `title`      | Yes      | The song's name, exactly as it should be shown.                  |
+| `bpm`        | No       | Tempo for the studio animation. Use the full beat rate.          |
 | `audio`      | Yes      | The audio file's name in this folder.                            |
 | `cover`      | No       | The cover art's name in this folder.                             |
 | `soundcloud` | No       | The song on SoundCloud. Adds an "Open on SoundCloud" link to it. |
+
+For tracks with a steady tempo and a downbeat at the start, set `bpm` to
+sync the studio character to the recording. The character nods every other
+beat. Leave it out to keep the regular idle pose.
 
 File names can have spaces and capitals, but they have to match exactly,
 extension included.

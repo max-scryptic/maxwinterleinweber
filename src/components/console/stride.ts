@@ -165,12 +165,32 @@ function foldedLeg(
   return { hip, knee, ankle };
 }
 
+// Follow the recording, including seeks and dropped frames. Nod in half
+// time, settling onto alternating feet on successive downbeats.
+export function musicPose(
+  seconds: number,
+  bpm: number | undefined,
+  rave: boolean,
+  standingStill: boolean,
+) {
+  if (!bpm) return { nod: 0, dip: 0, swing: 0 };
+  const phase = (seconds * bpm * Math.PI) / 60;
+  const pulse = Math.cos(phase);
+  const dance = rave && standingStill;
+  return {
+    nod: (rave ? 0.065 : 0.042) * (pulse + 0.35),
+    dip: dance ? 0.5 + 0.5 * pulse : 0,
+    swing: dance ? Math.cos(phase / 2) : 0,
+  };
+}
+
 export function gait(
   phase: number,
   stride: number,
   seated: number,
   cross = 0,
   piano = 0,
+  { dip, swing } = { dip: 0, swing: 0 },
 ) {
   const t = (phase / Math.PI) % 2;
   const left = sample(t),
@@ -182,7 +202,8 @@ export function gait(
   const sway = floor?.sway ?? (left[4] - right[4]) * 0.043 * stride;
   const rise = (left[3] + right[3]) * 0.034;
   const twist = ((left[5] - right[5]) * 0.35 - (left[6] - right[6])) * stride;
-  const drop = floor?.drop ?? (0.36 - rise) * stride + 2.12 * seated;
+  // Solve the knee bend with the same planted ankle targets as standing.
+  const drop = floor?.drop ?? (0.36 - rise) * stride + 2.12 * seated + 0.09 * dip;
   function leg(side: number, data: number[], time: number) {
     const [travel, lift, pitch, , , , , arm, elbow] = data;
     // Keep the support foot fixed in world space during flat contact. Blend
@@ -237,10 +258,14 @@ export function gait(
         : (arm * 0.91 + 0.04) * stride -
           0.18 * seated -
           0.31 * fold -
-          0.74 * piano,
+          0.74 * piano +
+          side * 0.055 * swing,
       elbow: floor
         ? -0.32 * floor.enter - 0.54 * floor.settle
-        : (elbow + 0.31) * 0.52 * stride - 1.05 * seated + 0.44 * piano,
+        : (elbow + 0.31) * 0.52 * stride -
+          1.05 * seated +
+          0.44 * piano -
+          0.085 * dip,
     };
   }
   return {

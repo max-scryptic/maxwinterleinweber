@@ -56,6 +56,7 @@ export type StudioState = {
   light: boolean;
   floorLight: boolean;
   playing: boolean;
+  player: React.RefObject<HTMLAudioElement | null>;
   spectrum: Spectrum;
   mix: Mix;
   rave: boolean;

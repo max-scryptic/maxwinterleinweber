@@ -19,7 +19,7 @@ import { HEIGHT, roomModel, versionOf } from "@/lib/figure";
 import { assemblyProgress } from "@/lib/piano-goal";
 import type { Layout } from "./placement";
 import { chair, type Walker } from "./walking";
-import { Attention, rigScan, gait } from "./stride";
+import { Attention, rigScan, gait, musicPose } from "./stride";
 import { NameBadge } from "./name-badge";
 import { MusicStand } from "./music-stand";
 import { assembly } from "../piano/assembly";
@@ -116,27 +116,30 @@ function Max({
       !walk?.sitting &&
       !walk?.approaching;
     attention.update(delta, idle, walk?.glance(), reduced.matches);
+    const { sip, player, playing, track, tracks, rave } = studio;
+    sip.step(delta, reduced.matches, (cue) => studio.fx.play(cue));
+    const { arm, raise, tip } = sip.pose;
+    const beat = musicPose(
+      player.current?.currentTime ?? 0,
+      playing && !reduced.matches && track !== null ? tracks[track]?.bpm : undefined,
+      rave,
+      idle && !sip.active,
+    );
     const frame = gait(
       walk?.phase ?? 0,
       walk?.stride ?? 0,
       walk?.seated ?? 0,
       walk?.crossLegged,
       walk?.playingPiano,
+      beat,
     );
-    const { sip } = studio;
-    sip.step(delta, reduced.matches, (cue) => studio.fx.play(cue));
-    const { arm, raise, tip } = sip.pose;
-    rig?.pose(
-      frame,
-      sip.active
-        ? {
-            yaw: attention.yaw * (1 - arm),
-            pitch: attention.pitch * (1 - arm) - 0.13 * tip,
-            shift: attention.shift,
-            breath: attention.breath,
-          }
-        : attention,
-    );
+    const shift = attention.shift + 0.135 * beat.swing;
+    rig?.pose(frame, {
+      yaw: attention.yaw * (1 - arm),
+      pitch: (attention.pitch + beat.nod) * (1 - arm) - 0.13 * tip,
+      shift,
+      breath: attention.breath,
+    });
     // From in front of the chest up to the mouth.
     if (sip.active)
       rig?.reach(
@@ -149,7 +152,7 @@ function Max({
       );
     body.current.rotation.set(frame.lean, frame.twist, 0, "YXZ");
     body.current.position.set(
-      frame.sway + attention.shift,
+      frame.sway + shift,
       -frame.drop + attention.breath,
       -frame.back,
     );

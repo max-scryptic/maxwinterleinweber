@@ -434,13 +434,16 @@ function Hardware({
     wake();
   }, [layout, hover, studio, wake]);
 
-  // Meter refresh only matters in views where the desk is visible.
+  // Keep both the meters and the character moving during playback.
+  const portrait =
+    isScan(studio.view) || studio.view === "about" || studio.view === "badge";
   // Rain and snow need a smoother beat than the breathing and the lamps do.
   const falling = !!studio.sky.weather?.strength;
   const interval =
     studio.rave ||
     (studio.playing &&
-      ["desk", "room", "player", "mixer"].includes(studio.view))
+      (portrait ||
+        ["desk", "room", "player", "mixer", "piano"].includes(studio.view)))
       ? 40
       : studio.view === "desk"
         ? 66
@@ -519,8 +522,6 @@ function Hardware({
     const orbit = smooth(t, 0.4, 0.88);
     const trip = journey.current;
     const exploring = walker && studio.view === "room";
-    const portrait =
-      isScan(studio.view) || studio.view === "about" || studio.view === "badge";
     if (trip.view !== studio.view || trip.walking !== !!walker) {
       if (trip.view !== studio.view) walker?.approach(studio.view);
       const old = actor.current?.position;
