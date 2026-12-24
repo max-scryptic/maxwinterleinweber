@@ -18,7 +18,7 @@ import {
   roomModel,
   rememberModel,
 } from "../src/lib/figure.ts";
-import { Attention, gait, rigScan } from "../src/components/console/stride.ts";
+import { Attention, gait, musicPose, rigScan } from "../src/components/console/stride.ts";
 import { pianoTone } from "../src/components/console/piano-tone.ts";
 import {
   effectValue,
@@ -727,6 +727,45 @@ test("both scans keep the thumbs with the forearms and swing from the shoulders"
       rig.dispose();
       source.material.dispose();
       geometry.dispose();
+    }
+  }
+});
+
+test("studio nods follow the playhead in half time, even after seeking", () => {
+  const rest = { nod: 0, dip: 0, swing: 0 };
+  assert.deepEqual(musicPose(10, undefined, true, true), rest);
+  for (const bpm of [164, 175]) {
+    const beat = 60 / bpm;
+    const plain = musicPose(0, bpm, false, true);
+    assert.ok(plain.nod > 0 && plain.nod < 0.06);
+    assert.equal(plain.dip, 0);
+    assert.equal(plain.swing, 0);
+    assert.ok(musicPose(beat, bpm, false, true).nod < 0);
+    const loud = musicPose(0, bpm, true, true);
+    assert.ok(loud.nod > plain.nod && loud.nod < 0.1);
+    const moving = musicPose(0, bpm, true, false);
+    assert.deepEqual(moving, { ...rest, nod: loud.nod });
+    assert.deepEqual(musicPose(320 * beat, bpm, true, true), loud);
+    const next = musicPose(2 * beat, bpm, true, true);
+    assert.equal(next.swing, -loud.swing);
+    assert.equal(next.nod, loud.nod);
+  }
+});
+
+test("the rave dip bends both knees without lifting or sliding either foot", () => {
+  for (let i = 0; i <= 60; i++) {
+    const pose = musicPose(i / 30, 175, true, true);
+    const frame = gait(0, 0, 0, 0, 0, pose);
+    assert.ok(frame.drop >= 0 && frame.drop <= 0.09);
+    assert.ok(Math.abs(frame.legs[0].shoulder + frame.legs[1].shoulder) < 1e-8);
+    for (const { hip, knee, ankle } of frame.legs) {
+      const lower = hip + knee + Math.atan2(0.025, 0.21);
+      const shin = Math.hypot(0.21, 0.025) * 12.6;
+      const y = frame.drop + 2.961 * Math.cos(hip) + shin * Math.cos(lower);
+      const z = 2.961 * Math.sin(hip) + shin * Math.sin(lower);
+      assert.ok(Math.abs(y - 0.445 * 12.6) < 1e-6);
+      assert.ok(Math.abs(z - 0.025 * 12.6) < 1e-6);
+      assert.ok(Math.abs(hip + knee + ankle) < 1e-6);
     }
   }
 });

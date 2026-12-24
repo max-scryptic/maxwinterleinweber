@@ -818,6 +818,7 @@ export function Console({
                   light,
                   floorLight,
                   playing,
+                  player,
                   spectrum,
                   fx,
                   mix,

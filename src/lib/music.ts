@@ -23,6 +23,7 @@ const LIST = "public/music/tracks.json";
 const entry = z
   .object({
     title: z.string().trim().min(1),
+    bpm: z.number().positive().optional(),
     audio: z.string().trim().min(1),
     cover: z.string().trim().min(1).optional(),
     soundcloud: z.string().url().optional(),
@@ -32,6 +33,7 @@ const entry = z
 /** A song as the player is handed it: everything resolved to an address. */
 export type Track = {
   title: string;
+  bpm?: number;
   /** Where the audio is served from. */
   src: string;
   /** Where the cover art is served from, or null for a song without any. */
@@ -100,6 +102,7 @@ export function getTracks(): Track[] {
 
     return {
       title: song.title,
+      bpm: song.bpm,
       src: served(song.audio),
       cover: song.cover ? served(song.cover) : null,
       soundcloud: song.soundcloud ?? null,
